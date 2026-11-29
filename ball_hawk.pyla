@@ -1,4 +1,4 @@
-{"name": "BALL HAWK v2.5", "description": "Native Brawl Ball for Pyla 1.1: passing game (into space, reset pass, 2s rule), last man covers the goal from a bush, ground-correct movement, lane discipline, supports the carrier, cuts the enemy carrier, weighted retreat, separate super target, anti-jitter steering and predicted super aim.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "Buffy", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
+{"name": "BALL HAWK v2.6", "description": "Native Brawl Ball for Pyla 1.1: passing game (into space, reset pass, 2s rule), last man covers the goal from a bush, ground-correct movement, lane discipline, edge guard, defensive spots that never sit inside the own cage, supports the carrier, cuts the enemy carrier, weighted retreat and predicted super aim.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "Buffy", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
 
 # ======================================================================
 #  BALL HAWK - BRAWL BALL  (Pyla 1.1 native API: every distance in TILES)
@@ -413,9 +413,10 @@ def receive_spot(ball_pt):
 
 
 def press_spot(ball_pt):
-    """Cut the enemy carrier: stand between the ball and your own goal."""
+    """Cut the enemy carrier: stand between the ball and your own goal, but
+    never inside the cage."""
     try:
-        return point_at_tiles(ball_pt, 0.0, 1.8)
+        return safe_spot(point_at_tiles(ball_pt, 0.0, 1.8), 1.0)
     except:
         return (ball_pt[0], ball_pt[1] + 108.0)
 
@@ -448,6 +449,42 @@ def lane_push():
         return walk(ahead(5.0))
 
 
+def safe_spot(point, pull_tiles=1.5):
+    """A defensive spot must never sit inside our own goal cage: standing
+    there is an own goal waiting to happen. Pull it up the map instead."""
+    try:
+        if is_in_brawlball_goal(point, 0.0) == "player":
+            return point_at_tiles(point, 0.0, -pull_tiles)
+    except:
+        pass
+    return point
+
+
+def edge_guard():
+    """Stay off the side edges: a brawler pinned against the arena border
+    cannot dodge and loses the ball there. None when the middle is fine."""
+    try:
+        mp = map_position()
+        col = mp.get("col")
+        size = mp.get("map_size")
+    except:
+        return None
+    if col is None or not size or not size[0]:
+        return None
+    margin = 2.0
+    dx = 0.0
+    if col < margin:
+        dx = margin - col
+    elif col > size[0] - margin:
+        dx = (size[0] - margin) - col
+    if dx == 0.0:
+        return None
+    try:
+        return walk(point_at_tiles(player_pos, dx, 0.0))
+    except:
+        return None
+
+
 def defend_spot(ball_pt):
     """Where to stand with the ball on your half: between it and your goal,
     deeper the longer your range (the sniper covers, the tank steps up)."""
@@ -457,7 +494,7 @@ def defend_spot(ball_pt):
     elif role == "TANK":
         gap = max(1.0, DEFEND_TILES - 1.5)
     try:
-        return point_at_tiles(ball_pt, 0.0, gap)
+        return safe_spot(point_at_tiles(ball_pt, 0.0, gap))
     except:
         return (ball_pt[0], ball_pt[1] + gap * 60.0)
 
@@ -467,7 +504,7 @@ def goal_cover_point(ball_pt):
     the net is never left alone."""
     gap = DEFEND_TILES + 1.5
     try:
-        return point_at_tiles(ball_pt, 0.0, gap)
+        return safe_spot(point_at_tiles(ball_pt, 0.0, gap), 2.0)
     except:
         return (ball_pt[0], ball_pt[1] + gap * 60.0)
 
@@ -653,6 +690,11 @@ def objective_movement():
     if ball_in_hand:
         # You carry the ball: the kick is done once per frame at the end.
         return push_lane()
+
+    # Never fight with your back against the arena border.
+    off_edge = edge_guard()
+    if off_edge is not None:
+        return off_edge
 
     ball_pt = read_ball()
 
