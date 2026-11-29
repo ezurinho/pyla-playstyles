@@ -14,6 +14,6 @@ Pushes with the team, fights only in range, contests the ball only when it can w
 2. Restart PylaAI.
 3. Pick it in Playstyles, or per brawler in the queue.
 
-**Options:** Aimbot · Chase free ball · Defence radius.
+**Options:** Aimbot · Forced pass · Chase free ball · Defence radius.
 
 Requires Pyla 1.1.x. Not affiliated with Supercell: use at your own risk.
