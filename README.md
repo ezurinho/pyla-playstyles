@@ -1,19 +1,19 @@
 # PylaAI playstyles
 
-Playstyles para [PylaAI](https://github.com/PylaAI/PylaAI), el bot de Brawl Stars por pantalla.
+Playstyles for [PylaAI](https://github.com/PylaAI/PylaAI), the screen-reading Brawl Stars bot.
 
 ## Brawl Ball · Lane Anchor
 
-`brawl_ball_lane.pyla` — solo Brawl Ball. Funciona con cualquier brawler.
+`brawl_ball_lane.pyla` — Brawl Ball only. Works with any brawler.
 
-Empuja con el equipo, pelea solo en rango, disputa la pelota si puede ganar la carrera, cubre tu arco cuando la pelota está en tu mitad y deja a uno atrás.
+Pushes with the team, fights only in range, contests the ball only when it can win the race, covers your goal when the ball is in your half, and keeps one player back.
 
-**Instalar**
+**Install**
 
-1. Copia el `.pyla` a `cfgs_and_internal/playstyles`.
-2. Reinicia PylaAI.
-3. Elígelo en Playstyles, o por brawler en la cola.
+1. Copy the `.pyla` into `cfgs_and_internal/playstyles`.
+2. Restart PylaAI.
+3. Pick it in Playstyles, or per brawler in the queue.
 
-**Opciones:** Aimbot · Perseguir pelota · Radio de defensa.
+**Options:** Aimbot · Chase free ball · Defence radius.
 
-Requiere Pyla 1.1.x. No afiliado a Supercell: usar bajo tu responsabilidad.
+Requires Pyla 1.1.x. Not affiliated with Supercell: use at your own risk.
