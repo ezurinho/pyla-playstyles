@@ -1,4 +1,4 @@
-{"name": "BALL HAWK v1.5", "description": "Brawl Ball nativo para Pyla 1.1: empuja el carril, disputa la pelota solo si gana la carrera, defiende el arco propio y no regala 1v2. Usa la API en tiles: move_towards, find_ball, ball_kick_point.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "Buffy", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Aimbot predictivo", "default": true, "help": "Dispara al punto de intercepcion cuando el objetivo se mueve, en vez de auto-aim."}, {"key": "chase_ball", "type": "toggle", "label": "Perseguir pelota libre", "default": true, "help": "Va por la pelota si esta cerca y no esta claramente perdida."}, {"key": "defend_tiles", "type": "number", "label": "Radio de defensa", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
+{"name": "BALL HAWK v1.6", "description": "Brawl Ball nativo para Pyla 1.1: empuja el carril, disputa la pelota solo si gana la carrera, cubre el arco cuando eres el ultimo, pasa al companero adelantado y no patea si el punto de pateo esta tapado.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "Buffy", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Aimbot predictivo", "default": true, "help": "Dispara al punto de intercepcion cuando el objetivo se mueve, en vez de auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Pase forzado al companero", "default": false, "help": "Con la pelota, pasa a un companero adelantado con la linea libre antes de patear al arco."}, {"key": "chase_ball", "type": "toggle", "label": "Perseguir pelota libre", "default": true, "help": "Va por la pelota si esta cerca y no esta claramente perdida."}, {"key": "defend_tiles", "type": "number", "label": "Radio de defensa", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
 
 # ======================================================================
 #  BRAWL BALL - LANE ANCHOR  (API nativa de Pyla 1.1: distancias en TILES)
@@ -23,6 +23,7 @@ MAX_JOY          = 75.0   # recorrido real del joystick
 FOLLOW_TILES     = 2.5    # distancia a la que te pones del companero
 CHASE_TILES      = 7.0    # radio maximo para ir por la pelota
 GRAB_TILES       = 1.2    # la pelota "se lleva" a esta distancia
+PASS_TILES       = 7.0    # alcance maximo del pase forzado
 KICK_COOLDOWN    = 1.0
 GADGET_COOLDOWN  = 3.0
 SUPER_COOLDOWN   = 1.2
@@ -49,6 +50,7 @@ except:
     _opts = {}
 
 AIMBOT = _opts.get("aimbot", True)
+PASS_FIRST = _opts.get("pass_first", False)
 CHASE_BALL = _opts.get("chase_ball", True)
 try:
     DEFEND_TILES = float(_opts.get("defend_tiles", 3) or 3)
@@ -338,6 +340,16 @@ def defend_spot(ball_pt):
         return (ball_pt[0], ball_pt[1] + gap * 60.0)
 
 
+def goal_cover_point(ball_pt):
+    """Ultimo hombre: entre la pelota y tu arco, con mas profundidad que
+    defend_spot, para no dejar la porteria sola."""
+    gap = DEFEND_TILES + 1.5
+    try:
+        return point_at_tiles(ball_pt, 0.0, gap)
+    except:
+        return (ball_pt[0], ball_pt[1] + gap * 60.0)
+
+
 def ball_behind(ball_pt):
     """True si la pelota quedo del lado de tu arco (detras de ti)."""
     try:
@@ -360,6 +372,66 @@ def approach_side(ball_pt):
         return (ball_pt[0] + dx, ball_pt[1])
 
 
+def tile_px():
+    """Altura de una casilla en pixeles de pantalla, en tu posicion."""
+    try:
+        p = point_at_tiles(player_pos, 0.0, 1.0)
+        return max(20.0, abs(p[1] - player_pos[1]))
+    except:
+        return 60.0
+
+
+def line_clear(target):
+    """True si la linea jugador->objetivo esta libre: ningun rival encima (te
+    devolveria la pelota en la cara) y ninguna pared en medio."""
+    dx = target[0] - player_pos[0]
+    dy = target[1] - player_pos[1]
+    total2 = dx * dx + dy * dy
+    if total2 < 1.0:
+        return False
+    tol = tile_px() * 1.1
+    for e in enemy_data:
+        try:
+            ep = get_entity_pos(e)
+        except:
+            continue
+        # proyeccion del rival sobre el trayecto (0 = tu, 1 = destino)
+        t = ((ep[0] - player_pos[0]) * dx + (ep[1] - player_pos[1]) * dy) / total2
+        if t <= 0.05 or t >= 0.95:
+            continue
+        px = player_pos[0] + dx * t
+        py = player_pos[1] + dy * t
+        if math.hypot(ep[0] - px, ep[1] - py) <= tol:
+            return False
+    try:
+        if is_path_blocked(player_data, clamp_move(dx, dy), walls):
+            return False
+    except:
+        pass
+    return True
+
+
+def pass_target():
+    """Companero adelantado, cerca y con la linea libre: a quien pasarle."""
+    best = None
+    best_d = 1e9
+    for tm in teammate_data:
+        try:
+            tm_pos = get_entity_pos(tm)
+            d = tiles_between(player_pos, tm_pos)
+        except:
+            continue
+        # adelantado al menos un tile (arriba = y menor)
+        if tm_pos[1] > player_pos[1] - 45.0:
+            continue
+        if d < 1.0 or d > PASS_TILES:
+            continue
+        if d < best_d and line_clear(tm_pos):
+            best = tm_pos
+            best_d = d
+    return best
+
+
 def push_lane():
     """Empujar arriba abriendose al carril contrario del enemigo mas cercano,
     para no correr en linea recta hacia su cara con la pelota."""
@@ -374,6 +446,8 @@ def push_lane():
 
 def is_last_back():
     """True si eres el mas retrasado del equipo (nadie queda detras de ti)."""
+    if not teammate_data:
+        return False
     try:
         behind_y = point_at_tiles(player_pos, 0.0, 1.5)[1]
     except:
@@ -402,12 +476,24 @@ def guard_half():
 
 
 def objective_movement():
-    """Juego sin enemigo a tiro: pelota, defensa, linea o carril."""
+    """Juego sin enemigo a tiro: pelota, arco, linea o carril."""
     if ball_in_hand:
         # Llevas la pelota: el pateo se hace una sola vez al final del frame.
         return push_lane()
 
     ball_pt = read_ball()
+
+    # Ultimo hombre: primero el arco. Solo sale si la pelota esta a un paso.
+    if is_last_back():
+        if ball_pt is not None and CHASE_BALL:
+            try:
+                if tiles_between(player_pos, ball_pt) <= 3.0:
+                    return walk(approach_side(ball_pt))
+            except:
+                pass
+            return walk(goal_cover_point(ball_pt))
+        return guard_half()
+
     if ball_pt is not None and CHASE_BALL:
         try:
             ball_dist = tiles_between(player_pos, ball_pt)
@@ -417,9 +503,6 @@ def objective_movement():
             return walk(ahead(3.0))
         return contest_ball(ball_pt, ball_dist)
 
-    # Sin pelota a la vista: el ultimo hombre no se suma al ataque.
-    if is_last_back():
-        return guard_half()
     return lane_push()
 
 
@@ -593,14 +676,24 @@ else:
 # cooldown, hacia ball_kick_point(): pase a un companero por delante o la
 # direccion al arco rival que no choque con una pared.
 if ball_in_hand and not own_goal and persistent_data["time_since_holding_attack"] is None:
-    # Presionado de cerca: soltar la pelota ya (pase o despeje) en vez de
-    # esperar el cooldown y perderla en el cuerpo a cuerpo.
-    kick_wait = KICK_COOLDOWN
-    if enemy_dist is not None and enemy_dist < 2.2:
-        kick_wait = 0.45
-    if now - persistent_data["bb_last_kick"] >= kick_wait:
-        persistent_data["bb_last_kick"] = now
-        attack(x=kick_pt[0] - player_pos[0], y=kick_pt[1] - player_pos[1], relative=True)
+    aim = None
+    # 1) pase forzado: companero adelantado con la linea libre.
+    if PASS_FIRST:
+        aim = pass_target()
+    # 2) pateo normal, solo si el punto de pateo no esta tapado por un rival
+    #    ni por una pared: patear contra eso es regalar la pelota.
+    if aim is None and line_clear(kick_pt):
+        aim = kick_pt
+    # 3) tapado: se sigue driblando.
+    if aim is not None:
+        # Presionado de cerca: soltar la pelota ya (pase o despeje) en vez de
+        # esperar el cooldown y perderla en el cuerpo a cuerpo.
+        kick_wait = KICK_COOLDOWN
+        if enemy_dist is not None and enemy_dist < 2.2:
+            kick_wait = 0.45
+        if now - persistent_data["bb_last_kick"] >= kick_wait:
+            persistent_data["bb_last_kick"] = now
+            attack(x=aim[0] - player_pos[0], y=aim[1] - player_pos[1], relative=True)
 
 # ---------- SEGURIDAD FINAL ----------
 if movement is None:
