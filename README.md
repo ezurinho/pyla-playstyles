@@ -2,7 +2,7 @@
 
 Playstyles for [PylaAI](https://github.com/PylaAI/PylaAI), the screen-reading Brawl Stars bot.
 
-## Brawl Ball · Lane Anchor
+## BALL HAWK
 
 `brawl_ball_lane.pyla` — Brawl Ball only. Works with any brawler.
 
