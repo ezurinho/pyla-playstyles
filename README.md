@@ -6,7 +6,7 @@ Playstyles for [PylaAI](https://github.com/PylaAI/PylaAI), the screen-reading Br
 
 `brawl_ball_lane.pyla` — Brawl Ball only. Works with any brawler.
 
-Pushes with the team, fights only in range, contests the ball only when it can win the race, covers your goal when the ball is in your half, and keeps one player back.
+Pushes with the team, fights at each brawler's safe range, passes to a teammate instead of dribbling into defenders, contests the ball only when it can win the race, covers your goal when the ball is in your half, and keeps one player back.
 
 **Install**
 
