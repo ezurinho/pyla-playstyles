@@ -1,4 +1,4 @@
-{"name": "BALL HAWK v1.6", "description": "Brawl Ball nativo para Pyla 1.1: empuja el carril, disputa la pelota solo si gana la carrera, cubre el arco cuando eres el ultimo, pasa al companero adelantado y no patea si el punto de pateo esta tapado.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "Buffy", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Aimbot predictivo", "default": true, "help": "Dispara al punto de intercepcion cuando el objetivo se mueve, en vez de auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Pase forzado al companero", "default": false, "help": "Con la pelota, pasa a un companero adelantado con la linea libre antes de patear al arco."}, {"key": "chase_ball", "type": "toggle", "label": "Perseguir pelota libre", "default": true, "help": "Va por la pelota si esta cerca y no esta claramente perdida."}, {"key": "defend_tiles", "type": "number", "label": "Radio de defensa", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
+{"name": "BALL HAWK v1.7", "description": "Brawl Ball nativo para Pyla 1.1: juega a pasarla (al espacio, reset hacia atras y regla de los 2 segundos), cubre el arco cuando eres el ultimo, pelea a la safe_range real de cada brawler y no patea si la linea esta tapada.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "Buffy", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Aimbot predictivo", "default": true, "help": "Dispara al punto de intercepcion cuando el objetivo se mueve, en vez de auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Pase forzado al companero", "default": false, "help": "Con la pelota, pasa a un companero adelantado con la linea libre antes de patear al arco."}, {"key": "chase_ball", "type": "toggle", "label": "Perseguir pelota libre", "default": true, "help": "Va por la pelota si esta cerca y no esta claramente perdida."}, {"key": "defend_tiles", "type": "number", "label": "Radio de defensa", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
 
 # ======================================================================
 #  BRAWL BALL - LANE ANCHOR  (API nativa de Pyla 1.1: distancias en TILES)
@@ -40,6 +40,7 @@ if not info:
 now = time.time()
 persistent_data.setdefault("time_since_holding_attack", None)
 persistent_data.setdefault("bb_last_kick", 0.0)
+persistent_data.setdefault("bb_hold_since", None)
 persistent_data.setdefault("bb_stuck", 0)
 persistent_data.setdefault("bb_last_gadget", 0.0)
 persistent_data.setdefault("bb_last_super", 0.0)
@@ -381,9 +382,10 @@ def tile_px():
         return 60.0
 
 
-def line_clear(target):
-    """True si la linea jugador->objetivo esta libre: ningun rival encima (te
-    devolveria la pelota en la cara) y ninguna pared en medio."""
+def line_clear(target, check_walls=True):
+    """True si la linea jugador->objetivo esta libre de rivales (te devolverian
+    la pelota en la cara) y, si check_walls, de paredes. Al pateo se le pasa
+    False: el pateo rebota y ball_kick_point ya busca el angulo."""
     dx = target[0] - player_pos[0]
     dy = target[1] - player_pos[1]
     total2 = dx * dx + dy * dy
@@ -403,16 +405,19 @@ def line_clear(target):
         py = player_pos[1] + dy * t
         if math.hypot(ep[0] - px, ep[1] - py) <= tol:
             return False
-    try:
-        if is_path_blocked(player_data, clamp_move(dx, dy), walls):
-            return False
-    except:
-        pass
+    if check_walls:
+        try:
+            straight = tiles_between(player_pos, target)
+            walked = walk_tiles(target)
+            if walked is not None and walked > straight * 1.35 + 0.5:
+                return False
+        except:
+            pass
     return True
 
 
-def pass_target():
-    """Companero adelantado, cerca y con la linea libre: a quien pasarle."""
+def pass_target(max_tiles=PASS_TILES):
+    """Companero adelantado con la linea libre: a donde pasarle."""
     best = None
     best_d = 1e9
     for tm in teammate_data:
@@ -424,7 +429,34 @@ def pass_target():
         # adelantado al menos un tile (arriba = y menor)
         if tm_pos[1] > player_pos[1] - 45.0:
             continue
-        if d < 1.0 or d > PASS_TILES:
+        if d < 1.0 or d > max_tiles:
+            continue
+        if d < best_d and line_clear(tm_pos):
+            best = tm_pos
+            best_d = d
+    if best is None:
+        return None
+    # Al espacio delante del companero, no a sus pies.
+    try:
+        return point_at_tiles(best, 0.0, -1.5)
+    except:
+        return best
+
+
+def reset_pass_target():
+    """Companero por detras con la linea libre: para resetear la posesion
+    cuando el pateo esta tapado y te tienen encima."""
+    best = None
+    best_d = 1e9
+    for tm in teammate_data:
+        try:
+            tm_pos = get_entity_pos(tm)
+            d = tiles_between(player_pos, tm_pos)
+        except:
+            continue
+        if tm_pos[1] < player_pos[1] + 45.0:
+            continue
+        if d < 1.0 or d > 6.0:
             continue
         if d < best_d and line_clear(tm_pos):
             best = tm_pos
@@ -648,6 +680,13 @@ else:
             panic = 0.0
             ideal = attack_range * 0.30
 
+        # safe_range (en tiles) es la distancia real de pelea del brawler: si
+        # entra en la banda, manda ella antes que la fraccion del rango.
+        if 0.0 < safe_range < attack_range:
+            ideal = max(ideal, safe_range)
+        if panic > 0.0 and panic >= ideal:
+            panic = ideal * 0.6
+
         holding_ball = ball_in_hand
 
         perseguir = (enemy_dist <= attack_range * 1.35) or holding_ball
@@ -675,21 +714,40 @@ else:
 # Con la pelota en la mano, attack() = patear. Se hace una vez por frame, con
 # cooldown, hacia ball_kick_point(): pase a un companero por delante o la
 # direccion al arco rival que no choque con una pared.
+# Cronometro de posesion: regla de los 2 segundos. Tenerla de mas invita a
+# que te la roben; si no hay jugada, se pasa o se resetea.
+if ball_in_hand:
+    if persistent_data["bb_hold_since"] is None:
+        persistent_data["bb_hold_since"] = now
+    hold_time = now - persistent_data["bb_hold_since"]
+else:
+    persistent_data["bb_hold_since"] = None
+    hold_time = 0.0
+
 if ball_in_hand and not own_goal and persistent_data["time_since_holding_attack"] is None:
+    blocked_kick = not line_clear(kick_pt, False)
+    pressed = enemy_dist is not None and enemy_dist < 2.5
+
     aim = None
-    # 1) pase forzado: companero adelantado con la linea libre.
-    if PASS_FIRST:
-        aim = pass_target()
-    # 2) pateo normal, solo si el punto de pateo no esta tapado por un rival
-    #    ni por una pared: patear contra eso es regalar la pelota.
-    if aim is None and line_clear(kick_pt):
+    # Pase: si esta activado, si llevas demasiado la pelota o si el pateo esta
+    # tapado, moverla con un companero gana a regalarla.
+    if PASS_FIRST or hold_time >= 2.0 or blocked_kick:
+        reach = PASS_TILES if hold_time < 2.0 else PASS_TILES + 2.0
+        aim = pass_target(reach)
+
+    # Tapado y con un rival encima: reset hacia atras en vez de perderla.
+    if aim is None and blocked_kick and pressed:
+        aim = reset_pass_target()
+
+    # Pateo al arco: solo con la linea limpia de rivales. Las paredes no vetan
+    # porque el pateo rebota y ball_kick_point ya elige el angulo.
+    if aim is None and not blocked_kick:
         aim = kick_pt
-    # 3) tapado: se sigue driblando.
+
     if aim is not None:
-        # Presionado de cerca: soltar la pelota ya (pase o despeje) en vez de
-        # esperar el cooldown y perderla en el cuerpo a cuerpo.
+        # Presionado de cerca: soltar la pelota ya en vez de esperar el cooldown.
         kick_wait = KICK_COOLDOWN
-        if enemy_dist is not None and enemy_dist < 2.2:
+        if pressed:
             kick_wait = 0.45
         if now - persistent_data["bb_last_kick"] >= kick_wait:
             persistent_data["bb_last_kick"] = now
