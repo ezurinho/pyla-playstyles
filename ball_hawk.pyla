@@ -691,12 +691,14 @@ def objective_movement():
         # You carry the ball: the kick is done once per frame at the end.
         return push_lane()
 
-    # Never fight with your back against the arena border.
-    off_edge = edge_guard()
-    if off_edge is not None:
-        return off_edge
-
     ball_pt = read_ball()
+
+    # Never idle with your back against the arena border. A free ball
+    # overrides this: chasing it is always worth more than the corner risk.
+    if not ball_pt or not free_ball(ball_pt):
+        off_edge = edge_guard()
+        if off_edge is not None:
+            return off_edge
 
     # Last man: the goal comes first. Only leaves if the ball is one step away.
     if is_last_back():
