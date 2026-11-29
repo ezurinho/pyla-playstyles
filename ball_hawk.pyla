@@ -1,4 +1,4 @@
-{"name": "BALL HAWK v2.3", "description": "Native Brawl Ball for Pyla 1.1: passing game (into space, reset pass, 2s rule), last man covers the goal from a bush, ground-correct movement, lane discipline, supports the carrier, cuts the enemy carrier, predicts super aim, lets throwers lob over walls and trusts engine paths.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "Buffy", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
+{"name": "BALL HAWK v2.4", "description": "Native Brawl Ball for Pyla 1.1: passing game (into space, reset pass, 2s rule), last man covers the goal from a bush, ground-correct movement, lane discipline, supports the carrier, cuts the enemy carrier, weighted retreat towards a teammate, separate super target and predicted super aim.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "Buffy", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
 
 # ======================================================================
 #  BALL HAWK - BRAWL BALL  (Pyla 1.1 native API: every distance in TILES)
@@ -252,6 +252,39 @@ def strafe(px, py):
     sx = (py - player_pos[1]) * side
     sy = -(px - player_pos[0]) * side
     return first_free([clamp_move(sx, sy)], away_from(px, py))
+
+
+def retreat_vector():
+    """Flee from EVERY enemy in reach, weighted by 1/d^2, and pull a quarter
+    of the way towards the closest teammate so the escape does not run into a
+    corner alone. Straight away-from-the-closest ignores the second enemy."""
+    vx = 0.0
+    vy = 0.0
+    reach = attack_range * OUTNUMBER_MULT
+    for e in enemy_data:
+        try:
+            ep = get_entity_pos(e)
+            d = tiles_between(ep, player_pos)
+        except:
+            continue
+        if d <= 0.05 or d > reach:
+            continue
+        w = 1.0 / (d * d)
+        vx += (player_pos[0] - ep[0]) * w
+        vy += (player_pos[1] - ep[1]) * w
+
+    if vx == 0.0 and vy == 0.0:
+        if enemy_coords is None:
+            return (0.0, 0.0)
+        return away_from(enemy_coords[0], enemy_coords[1])
+
+    flee = clamp_move(vx, vy)
+    tm, tm_dist = find_closest_teammate(teammate_data, player_pos, walls)
+    if tm is not None and tm_dist is not None and tm_dist < 12.0:
+        pull = clamp_move(tm[0] - player_pos[0], tm[1] - player_pos[1])
+        flee = clamp_move(flee[0] * 0.75 + pull[0] * 0.25,
+                          flee[1] * 0.75 + pull[1] * 0.25)
+    return first_free([flee], away_from(player_pos[0], player_pos[1] - 1.0))
 
 # ---------- SHOOTING ----------
 def fire_at(coords, dist):
@@ -746,6 +779,22 @@ else:
                 elif _name in ("stu", "surge", "trunk") and st == "charge":
                     reach = super_range + attack_range
 
+                # Separate target for the super: its own reach and line rules,
+                # so a shot the main attack cannot reach is still taken.
+                s_coords, s_dist = enemy_coords, enemy_dist
+                try:
+                    sc, sd = find_closest_enemy(pool, player_pos, walls, "super")
+                    if sc is not None and sd is not None:
+                        s_coords, s_dist = sc, sd
+                except:
+                    pass
+                s_hittable = hittable
+                if s_coords != enemy_coords:
+                    try:
+                        s_hittable = is_enemy_hittable(player_pos, s_coords, walls, "super")
+                    except:
+                        s_hittable = False
+
                 if _name in ESCAPE_SUPERS:
                     # Escape supers: only to break contact.
                     if enemy_dist < attack_range * 0.35:
@@ -755,24 +804,24 @@ else:
                         except:
                             use_super()
                         persistent_data["bb_last_super"] = now
-                elif enemy_dist <= reach and hittable:
+                elif s_dist <= reach and s_hittable:
                     if _hyper_ready:
                         use_hypercharge()
-                    if is_melee or enemy_dist < 2.0:
+                    if is_melee or s_dist < 2.0:
                         use_super()
                     else:
                         # Aim the super where the enemy WILL be, not where he
                         # is: at super range a walking target dodges a still one.
-                        super_aim = enemy_coords
+                        super_aim = s_coords
                         if AIMBOT:
                             try:
-                                sm = compute_enemy_movement(enemy_coords, player_pos)
+                                sm = compute_enemy_movement(s_coords, player_pos)
                                 from_p, fut = predict_attack_launch(
-                                    player_pos, enemy_coords, sm, PLAYER_SPEED, ENEMY_SPEED)
+                                    player_pos, s_coords, sm, PLAYER_SPEED, ENEMY_SPEED)
                                 super_aim = calculate_intercept_point(from_p, fut, sm)
                                 super_aim = constrain_enemy_prediction(super_aim)
                             except:
-                                super_aim = enemy_coords
+                                super_aim = s_coords
                         try:
                             use_super(x=super_aim[0] - player_pos[0],
                                       y=super_aim[1] - player_pos[1], relative=True)
@@ -841,9 +890,11 @@ else:
             # Out of range and without the ball: do not cross the map to kill.
             movement = objective_movement()
         elif threats >= 2 and not mate_near and enemy_dist < attack_range:
-            movement = first_free([away_from(enemy_coords[0], enemy_coords[1])], random_free())
+            flee = retreat_vector()
+            movement = flee if flee != (0.0, 0.0) else random_free()
         elif enemy_dist < panic:
-            movement = first_free([away_from(enemy_coords[0], enemy_coords[1])], random_free())
+            flee = retreat_vector()
+            movement = flee if flee != (0.0, 0.0) else random_free()
         elif enemy_dist > ideal:
             movement = walk(enemy_coords)
         else:
