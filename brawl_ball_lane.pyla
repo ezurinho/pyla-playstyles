@@ -1,4 +1,4 @@
-{"name": "Brawl Ball · Lane Anchor v1.3", "description": "Brawl Ball nativo para Pyla 1.1: empuja el carril, disputa la pelota solo si gana la carrera, defiende el arco propio y no regala 1v2. Usa la API en tiles: move_towards, find_ball, ball_kick_point.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "Buffy", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Aimbot predictivo", "default": true, "help": "Dispara al punto de intercepcion cuando el objetivo se mueve, en vez de auto-aim."}, {"key": "chase_ball", "type": "toggle", "label": "Perseguir pelota libre", "default": true, "help": "Va por la pelota si esta cerca y no esta claramente perdida."}, {"key": "defend_tiles", "type": "number", "label": "Radio de defensa", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
+{"name": "Brawl Ball · Lane Anchor v1.4", "description": "Brawl Ball nativo para Pyla 1.1: empuja el carril, disputa la pelota solo si gana la carrera, defiende el arco propio y no regala 1v2. Usa la API en tiles: move_towards, find_ball, ball_kick_point.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "Buffy", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Aimbot predictivo", "default": true, "help": "Dispara al punto de intercepcion cuando el objetivo se mueve, en vez de auto-aim."}, {"key": "chase_ball", "type": "toggle", "label": "Perseguir pelota libre", "default": true, "help": "Va por la pelota si esta cerca y no esta claramente perdida."}, {"key": "defend_tiles", "type": "number", "label": "Radio de defensa", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
 
 # ======================================================================
 #  BRAWL BALL - LANE ANCHOR  (API nativa de Pyla 1.1: distancias en TILES)
@@ -338,6 +338,28 @@ def defend_spot(ball_pt):
         return (ball_pt[0], ball_pt[1] + gap * 60.0)
 
 
+def ball_behind(ball_pt):
+    """True si la pelota quedo del lado de tu arco (detras de ti)."""
+    try:
+        behind_y = point_at_tiles(player_pos, 0.0, 1.0)[1]
+    except:
+        behind_y = player_pos[1] + 60.0
+    return ball_pt[1] > behind_y
+
+
+def approach_side(ball_pt):
+    """Acercarse a la pelota por el lado contrario al rival mas cercano, para
+    no llegar de espaldas a la pelea."""
+    if enemy_coords is None:
+        return ball_pt
+    try:
+        offset = 1.5 if enemy_coords[0] < ball_pt[0] else -1.5
+        return point_at_tiles(ball_pt, offset, 0.0)
+    except:
+        dx = 90.0 if enemy_coords[0] < ball_pt[0] else -90.0
+        return (ball_pt[0] + dx, ball_pt[1])
+
+
 def push_lane():
     """Empujar arriba abriendose al carril contrario del enemigo mas cercano,
     para no correr en linea recta hacia su cara con la pelota."""
@@ -414,8 +436,14 @@ def contest_ball(ball_pt, ball_dist):
                 rivals_closer += 1
         except:
             pass
+    # La pelota quedo detras de ti y hay un rival encima: no la persigas de
+    # espaldas, cae a cubrir tu arco.
+    if ball_behind(ball_pt) and rivals_closer >= 1:
+        return walk(defend_spot(ball_pt))
+
     if real <= CHASE_TILES and rivals_closer <= 1:
-        return walk(ball_pt)
+        return walk(approach_side(ball_pt))
+
     if ball_is_ours(ball_pt, ball_dist):
         # No perseguirla dentro de tu arco: plantarse entre pelota y arco.
         return walk(defend_spot(ball_pt))
