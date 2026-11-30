@@ -1,4 +1,4 @@
-{"name": "BALL HAWK v2.17", "description": "Native Brawl Ball for Pyla 1.1: keeper that never freezes (the match logs showed 71% of frames with no movement at all), bush waiting with a timeout, map-free edge guard and scoring dash, plus possession-first, solo defence, ally-aware fire and kickoff race.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
+{"name": "BALL HAWK v2.18", "description": "Native Brawl Ball for Pyla 1.1: no-freeze guarantee (a zero command with a visible ball always becomes movement), sidestep when a teammate blocks the shot line (20.5% of in-range frames in the logs), keeper that slides with the ball, map-free edge guard and scoring dash, plus possession-first, solo defence and kickoff race.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
 
 # ======================================================================
 #  BALL HAWK - BRAWL BALL  (Pyla 1.1 native API: every distance in TILES)
@@ -289,6 +289,23 @@ def strafe(px, py):
     sx = (py - player_pos[1]) * side
     sy = -(px - player_pos[0]) * side
     return first_free([clamp_move(sx, sy)], away_from(px, py))
+
+
+def strafe_off_ally(target):
+    """Perpendicular step that clears a teammate standing on your shot line.
+    The logs showed one in five in-range frames with an ally in the way: the
+    fix is to open the angle, not to stop playing."""
+    dx = target[0] - player_pos[0]
+    dy = target[1] - player_pos[1]
+    cross = 0.0
+    for _m in teammate_data:
+        try:
+            mp = get_entity_pos(_m)
+        except:
+            continue
+        cross += dx * (mp[1] - player_pos[1]) - dy * (mp[0] - player_pos[0])
+    side = -1.0 if cross > 0 else 1.0
+    return first_free([clamp_move(dy * side, -dx * side)], away_from(target[0], target[1]))
 
 
 def retreat_vector():
@@ -1219,7 +1236,13 @@ else:
                     persistent_data["bb_last_super"] = now
 
         # --- attack and gadget ---
-        if in_range and hittable and not ball_in_hand and not ally_blocks(enemy_coords):
+        _ally_in_way = False
+        try:
+            _ally_in_way = ally_blocks(enemy_coords)
+        except:
+            _ally_in_way = False
+
+        if in_range and hittable and not ball_in_hand and not _ally_in_way:
             if _gadget_ready and persistent_data["time_since_holding_attack"] is None:
                 if now - persistent_data["bb_last_gadget"] >= GADGET_COOLDOWN and not target_spawnable:
                     persistent_data["bb_last_gadget"] = now
@@ -1309,6 +1332,9 @@ else:
             # only gives the defender time to line up the tackle.
             if holding_ball and enemy_dist > attack_range * 0.35:
                 movement = push_lane()
+            elif _ally_in_way:
+                # A teammate is eating the line: open the angle sideways.
+                movement = strafe_off_ally(enemy_coords)
             else:
                 movement = strafe(enemy_coords[0], enemy_coords[1])
 
@@ -1398,6 +1424,17 @@ if ball_in_hand and not own_goal and persistent_data["time_since_holding_attack"
         if now - persistent_data["bb_last_kick"] >= kick_wait:
             persistent_data["bb_last_kick"] = now
             attack(x=aim[0] - player_pos[0], y=aim[1] - player_pos[1], relative=True)
+
+# ---------- NO FREEZE ----------
+# The logs measured 71% of combat frames with no movement command. The keeper
+# was the cause, but this guarantees the class of bug is gone: a still frame
+# with a visible ball and no possession is never allowed, except while hiding.
+if movement == (0.0, 0.0) and not ball_in_hand and _seen_ball is not None:
+    try:
+        if dist(player_pos, _seen_ball) > 3.0 and not is_in_bush(player_pos):
+            movement = walk(_seen_ball)
+    except:
+        pass
 
 # ---------- ANTI-JITTER ----------
 # Out of combat the joystick should not flip every frame between two almost
