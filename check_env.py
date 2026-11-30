@@ -97,7 +97,7 @@ def base_context(scenario):
                 best_pos, best_gap = pos, gap
         return best_pos, best_gap
 
-    calls = {"move": [], "attack": 0, "super": 0, "gadget": 0}
+    calls = {"move": [], "attack": 0, "super": 0, "gadget": 0, "last": None}
 
     ctx.update({
         "get_entity_pos": entity_pos,
@@ -107,7 +107,8 @@ def base_context(scenario):
         # answers pixels is covered by the px_build scenario below.
         "get_brawler_range": lambda name: [3.5, 5.68, 11.73],
         "is_there_enemy": lambda e: bool(e),
-        "attack": lambda *a, **k: calls.__setitem__("attack", calls["attack"] + 1),
+        "attack": lambda *a, **k: (calls.__setitem__("attack", calls["attack"] + 1),
+                                   calls.__setitem__("last", (a, k))),
         "use_super": lambda *a, **k: calls.__setitem__("super", calls["super"] + 1),
         "use_gadget": lambda *a, **k: calls.__setitem__("gadget", calls["gadget"] + 1),
         "use_hypercharge": lambda *a, **k: None,
@@ -225,6 +226,37 @@ def base_context(scenario):
         ctx["find_ball"] = lambda: (640.0, 522.0)
         ctx["ball_kick_point"] = lambda: None
         ctx["persistent_data"]["bb_hold_since"] = time.time() - 1.5
+    elif scenario == "carry_escape_blocked":
+        # 2.5 s carrying with an enemy body across the line to the goal: the
+        # escape kick must not fire, holding the ball is the lesser evil.
+        ctx["player_data"] = [600.0, 500.0, 680.0, 580.0]
+        ctx["find_ball"] = lambda: (640.0, 522.0)
+        ctx["ball_kick_point"] = lambda: None
+        ctx["enemy_data"] = [[620.0, 380.0, 660.0, 420.0]]
+        ctx["persistent_data"]["bb_hold_since"] = time.time() - 2.5
+    elif scenario == "carry_escape_wall":
+        # Same escape, but the lane is closed by terrain instead of a body.
+        # v2.28 only looked for enemies here and kicked the ball into the wall,
+        # which is a pass to whoever waits on the other side.
+        ctx["player_data"] = [600.0, 500.0, 680.0, 580.0]
+        ctx["find_ball"] = lambda: (640.0, 522.0)
+        ctx["ball_kick_point"] = lambda: None
+        ctx["walls"] = [[100.0, 100.0, 200.0, 200.0], [560.0, 300.0, 720.0, 380.0]]
+        ctx["persistent_data"]["bb_hold_since"] = time.time() - 2.5
+    elif scenario == "carry_escape_reset":
+        # Lane blocked and a teammate behind: reset to him, never kick forward.
+        ctx["player_data"] = [600.0, 500.0, 680.0, 580.0]
+        ctx["find_ball"] = lambda: (640.0, 522.0)
+        ctx["ball_kick_point"] = lambda: None
+        ctx["enemy_data"] = [[620.0, 380.0, 660.0, 420.0]]
+        ctx["teammate_data"] = [[600.0, 680.0, 680.0, 760.0]]
+        ctx["persistent_data"]["bb_hold_since"] = time.time() - 2.5
+    elif scenario == "carry_escape_clear":
+        # Nobody and nothing on the lane: the escape kick is allowed.
+        ctx["player_data"] = [600.0, 500.0, 680.0, 580.0]
+        ctx["find_ball"] = lambda: (640.0, 522.0)
+        ctx["ball_kick_point"] = lambda: None
+        ctx["persistent_data"]["bb_hold_since"] = time.time() - 2.5
     elif scenario == "engine_returns_none":
         # A helper that answers None must never become the movement.
         ctx["move_towards"] = lambda *a, **k: None
@@ -274,6 +306,10 @@ SCENARIOS = [
     "carry_strict_engine",
     "carry_dribble",
     "carry_long_hold_far_goal",
+    "carry_escape_blocked",
+    "carry_escape_wall",
+    "carry_escape_reset",
+    "carry_escape_clear",
     "engine_returns_none",
     "screen_to_joystick_none",
     "ball_far_and_none_helpers",
@@ -291,6 +327,17 @@ EXPECT_KICKS = {
     "carry_strict_engine": 1,
     "carry_dribble": 0,
     "carry_long_hold_far_goal": 0,
+    "carry_escape_blocked": 0,
+    "carry_escape_wall": 0,
+    "carry_escape_reset": 1,
+    "carry_escape_clear": 1,
+}
+
+# Sign of the kick's y (relative to the player): -1 is towards the enemy goal,
+# +1 is backwards, a reset to the teammate behind.
+EXPECT_SIGN = {
+    "carry_escape_reset": 1,
+    "carry_escape_clear": -1,
 }
 
 
@@ -307,6 +354,7 @@ def main():
     print("%-24s %8s %10s %10s %6s  %s" % ("scenario", "frames", "still", "invalid", "kicks", "result"))
     for scenario in SCENARIOS:
         still = invalid = frames = kicks = 0
+        last_attack = None
         errors = []
         persistent = {}
         for _ in range(8):
@@ -336,6 +384,8 @@ def main():
                 and abs(mv[1]) <= MAX_JOY + 0.5
             )
             kicks += calls["attack"]
+            if calls.get("last") is not None:
+                last_attack = calls["last"]
             if not ok:
                 invalid += 1
                 errors.append("movement=%r" % (mv,))
@@ -344,6 +394,14 @@ def main():
         want = EXPECT_KICKS.get(scenario)
         if want is not None and kicks != want:
             errors.append("kicks=%d (esperado %d)" % (kicks, want))
+        sign = EXPECT_SIGN.get(scenario)
+        if sign is not None:
+            kw = last_attack[1] if last_attack else {}
+            dy = kw.get("y")
+            if dy is None:
+                errors.append("sin pateo con direccion")
+            elif (dy > 0) != (sign > 0) or abs(dy) < 1.0:
+                errors.append("pateo y=%r (esperado signo %+d)" % (round(dy, 1), sign))
         if errors:
             failures += 1
             tail = errors[0]
