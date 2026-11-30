@@ -1,4 +1,4 @@
-{"name": "BALL HAWK v2.28", "description": "Native Brawl Ball for Pyla 1.1: stops kicking the ball away at long range (the 1.2 s timer handed it to the enemy keeper; now it keeps dribbling until the goal is within 8 tiles or 2 s pass), takes a free ball even when the walk around walls is long (a mate's lane no longer wins over possession), smarter shooting - never fires through a wall (Liang-Barsky with projectile margin, throwers exempt), never through a teammate (clearance matches the 53px hit circle), never at the far edge of a shotgun's reach (12.7% fewer wasted attacks on 51k replayed frames), never with no target; keeper recovers a dead ball on its own half, last-command fail-safe survives the whole frame, goal probes cached per frame, dribbles instead of kicking the ball away every second, possession fallback, movement validated before it leaves the frame, sidestep off a blocking teammate and map-free edge guard.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
+{"name": "BALL HAWK v2.29", "description": "Native Brawl Ball for Pyla 1.1: keeps the ball at its feet - it only kicks at the goal within 8 tiles or under pressure, and the 2 s escape checks the whole lane (bodies plus an exact wall test) and prefers a pass, then a reset backwards, before kicking at all, takes a free ball even when the walk around walls is long (a mate's lane no longer wins over possession), smarter shooting - never fires through a wall (Liang-Barsky with projectile margin, throwers exempt), never through a teammate (clearance matches the 53px hit circle), never at the far edge of a shotgun's reach (12.7% fewer wasted attacks on 51k replayed frames), never with no target; keeper recovers a dead ball on its own half, last-command fail-safe survives the whole frame, goal probes cached per frame, dribbles instead of kicking the ball away every second, possession fallback, movement validated before it leaves the frame, sidestep off a blocking teammate and map-free edge guard.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
 
 # ======================================================================
 #  BALL HAWK - BRAWL BALL  (Pyla 1.1 native API: every distance in TILES)
@@ -414,6 +414,21 @@ def _rect_hit(p1, p2, rect):
                 if r < hi:
                     hi = r
     return True
+
+
+def enemy_near_point(pt, rad):
+    """A body sitting on the aim point itself. line_clear() ignores anything
+    past 95% of the line so a pass to a teammate's feet still reads clear;
+    for a kick the body AT the target is exactly the block."""
+    if pt is None:
+        return False
+    for _e in enemy_data:
+        try:
+            if dist(get_entity_pos(_e), pt) <= rad:
+                return True
+        except:
+            continue
+    return False
 
 
 def wall_blocks(p1, p2, margin=0.0):
@@ -1614,20 +1629,24 @@ if ball_in_hand and not own_goal and persistent_data["time_since_holding_attack"
     if aim is None and blocked_kick and pressed:
         aim = reset_pass_target()
 
-    # Kick at the goal: only with the line clear of enemies. Walls do not veto
-    # it because kicks bounce and ball_kick_point already picks the angle.
-    # One kick per second is how a Bull hands the ball back: while carrying,
-    # attacking IS the kick, so the ball is worth more at your feet until the
-    # goal is close, an enemy is on top of you, or the hold gets long.
+    # Shot at the goal: a kick from a close goal or out of pressure is worth
+    # it even with bodies around, because the ball bounces in from there.
     if aim is None and not blocked_kick:
-        # Only kick at the goal when it is actually in reach (goal_ahead_tiles
-        # caps at 8 tiles) or when someone is on top of you. The old 1.2 s timer
-        # kicked the ball from anywhere and handed it to the enemy keeper; the
-        # pass branch above already takes over at 2 s.
-        # The 2 s fallback keeps a diagonal, close goal from becoming a bot
-        # that hugs the ball forever when no teammate is open.
-        if goal_ahead_tiles() is not None or pressed or hold_time >= 2.0:
+        if goal_ahead_tiles() is not None or pressed:
             aim = kick_pt
+
+    # Escape hatch of the 2 second rule. A blind kick here is a turnover: reset
+    # to a teammate behind you, and only kick if the whole lane is clear of
+    # bodies AND walls (kicks do bounce, but a wall turns the kick into a pass
+    # to the enemy). Nothing open means keep dribbling.
+    if aim is None and hold_time >= 2.0:
+        aim = reset_pass_target()
+        if aim is None and kick_pt is not None \
+                and not wall_blocks(player_pos, kick_pt, ATK_MARGIN) \
+                and not enemy_near_point(kick_pt, tile_px() * 1.2) \
+                and line_clear(kick_pt, False):
+            aim = kick_pt
+
 
     if aim is not None:
         # Pressed hard: release the ball now instead of waiting the cooldown.
