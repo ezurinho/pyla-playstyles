@@ -218,6 +218,13 @@ def base_context(scenario):
         ctx["player_data"] = [600.0, 500.0, 680.0, 580.0]
         ctx["find_ball"] = lambda: (640.0, 490.0)
         ctx["ball_kick_point"] = lambda: None
+    elif scenario == "carry_long_hold_far_goal":
+        # Carrying for 1.5 s with the goal out of reach. The old 1.2 s timer
+        # kicked the ball straight to the enemy keeper from twenty tiles out.
+        ctx["player_data"] = [600.0, 500.0, 680.0, 580.0]
+        ctx["find_ball"] = lambda: (640.0, 522.0)
+        ctx["ball_kick_point"] = lambda: None
+        ctx["persistent_data"]["bb_hold_since"] = time.time() - 1.5
     elif scenario == "engine_returns_none":
         # A helper that answers None must never become the movement.
         ctx["move_towards"] = lambda *a, **k: None
@@ -266,12 +273,25 @@ SCENARIOS = [
     "px_build",
     "carry_strict_engine",
     "carry_dribble",
+    "carry_long_hold_far_goal",
     "engine_returns_none",
     "screen_to_joystick_none",
     "ball_far_and_none_helpers",
     "walls_everywhere",
     "nothing_visible",
 ]
+
+
+# Attack counts that carry meaning. A change here is a change of behaviour:
+# 0 means "this situation must not produce a kick".
+EXPECT_KICKS = {
+    "enemy_close": 8,
+    "enemy_with_ally_on_line": 0,
+    "enemy_behind_wall": 0,
+    "carry_strict_engine": 1,
+    "carry_dribble": 0,
+    "carry_long_hold_far_goal": 0,
+}
 
 
 def main():
@@ -291,6 +311,11 @@ def main():
         persistent = {}
         for _ in range(8):
             ctx, calls = base_context(scenario)
+            # A scenario may seed persistent state (a hold timer, a cooldown);
+            # overwriting it with {} every frame made those scenarios test
+            # nothing at all.
+            if not persistent and ctx.get("persistent_data"):
+                persistent.update(ctx["persistent_data"])
             ctx["persistent_data"] = persistent
             g = dict(SAFE_GLOBALS)
             g.update(ctx)
@@ -316,6 +341,9 @@ def main():
                 errors.append("movement=%r" % (mv,))
             elif abs(mv[0]) < 1.0 and abs(mv[1]) < 1.0:
                 still += 1
+        want = EXPECT_KICKS.get(scenario)
+        if want is not None and kicks != want:
+            errors.append("kicks=%d (esperado %d)" % (kicks, want))
         if errors:
             failures += 1
             tail = errors[0]
