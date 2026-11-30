@@ -1,4 +1,4 @@
-{"name": "BALL HAWK v2.21", "description": "Native Brawl Ball for Pyla 1.1: movement is validated before it leaves the frame (a None answer makes the engine release the joystick, which is the 71% of frozen frames in the match logs), walk() never passes a None direction through, removed isinstance (no builtins in the playstyle sandbox), sidestep off a blocking teammate, keeper that slides with the ball, map-free edge guard and scoring dash.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
+{"name": "BALL HAWK v2.22", "description": "Native Brawl Ball for Pyla 1.1: dribbles instead of kicking the ball away every second (a kick is the only attack you have while carrying and Bull is a carrier), possession fallback when ball_kick_point is strict, tile size from the engine, movement validated before it leaves the frame, sidestep off a blocking teammate, keeper that slides with the ball and map-free edge guard.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
 
 # ======================================================================
 #  BALL HAWK - BRAWL BALL  (Pyla 1.1 native API: every distance in TILES)
@@ -472,6 +472,64 @@ def free_ball(ball_pt):
     return True
 
 
+def goal_ahead_tiles():
+    """How many tiles the enemy goal mouth is, straight up, or None.
+    A tank carrying the ball should keep it until the goal is a kick away;
+    probing the goal is the only map-free way to know that."""
+    for _t in (4.0, 6.0, 8.0):
+        try:
+            if is_in_brawlball_goal(point_at_tiles(player_pos, 0.0, _t), 0.0) == "enemy":
+                return _t
+        except:
+            continue
+    return None
+
+
+def safe_kick_point():
+    """Kick target when the engine offers none: up the map, first candidate
+    the walls do not cut."""
+    for _t in (8.0, 6.0, 4.0):
+        for _side in (0.0, -1.5, 1.5):
+            try:
+                _p = point_at_tiles(player_pos, _side, _t)
+                if line_clear(_p, True):
+                    return _p
+            except:
+                continue
+    try:
+        return point_at_tiles(player_pos, 0.0, 6.0)
+    except:
+        return None
+
+
+def carry_fallback(ball_pt):
+    """Possession without ball_kick_point(). The engine's answer is strict
+    (within 1.2 tiles and closer to you than to any other brawler); if it
+    misses, the kick, the two-second rule and the scoring super all die
+    silently, so the condition is reproduced here."""
+    if ball_pt is None:
+        return False
+    try:
+        mine = dist(player_pos, ball_pt)
+    except:
+        return False
+    if mine > GRAB_TILES:
+        return False
+    for _e in enemy_data:
+        try:
+            if dist(get_entity_pos(_e), ball_pt) < mine:
+                return False
+        except:
+            continue
+    for _m in teammate_data:
+        try:
+            if dist(get_entity_pos(_m), ball_pt) < mine:
+                return False
+        except:
+            continue
+    return True
+
+
 def in_own_goal():
     try:
         return is_in_brawlball_goal(player_pos, processing_time) == "player"
@@ -579,23 +637,32 @@ def safe_spot(point, pull_tiles=1.5):
     return point
 
 
+_map_cache = {"frame": None, "val": (None, None, None)}
+
+
 def map_info():
     """map_position() is a dict in this build, but the engine records it as
     [col, row] in the match log and both are None for most of a match. Never
-    assume a shape or a value: normalise it here."""
+    assume a shape or a value: normalise it here.
+
+    Cached per frame: five call sites asking the engine for the same map on
+    every frame is a waste of the frame budget at 120 fps."""
+    if _map_cache["frame"] == now:
+        return _map_cache["val"]
+    _map_cache["frame"] = now
     try:
         mp = map_position()
-    except:
-        return (None, None, None)
-    # Duck typing on purpose: isinstance is not available to a playstyle.
-    try:
-        return (mp.get("col"), mp.get("row"), mp.get("map_size"))
+        _map_cache["val"] = (mp.get("col"), mp.get("row"), mp.get("map_size"))
+        return _map_cache["val"]
     except:
         pass
+    # Duck typing on purpose: isinstance is not available to a playstyle.
     try:
-        return (mp[0], mp[1], None)
+        _map_cache["val"] = (mp[0], mp[1], None)
+        return _map_cache["val"]
     except:
-        return (None, None, None)
+        _map_cache["val"] = (None, None, None)
+        return _map_cache["val"]
 
 
 def edge_guard():
@@ -680,7 +747,16 @@ def approach_side(ball_pt):
 
 
 def tile_px():
-    """Screen height of one tile, at your position."""
+    """Screen height of one tile. The engine injects TILE_SIZE already scaled to
+    the capture (54 x 0.667 = 36 px at 720p), which is cheaper and safer than
+    asking point_at_tiles: that transform is unreliable before the first
+    terrain update."""
+    try:
+        _injected = float(TILE_SIZE)
+        if _injected > 5.0:
+            return _injected
+    except:
+        pass
     try:
         p = point_at_tiles(player_pos, 0.0, 1.0)
         return max(20.0, abs(p[1] - player_pos[1]))
@@ -1152,15 +1228,18 @@ if peel_tm is not None and enemy_coords is not None:
     if peel_best is not None:
         enemy_coords, enemy_dist = peel_best
 
-# With the ball in hand the attack button KICKS, it does not shoot (game rule
-# and the official Follower playstyle): while you carry it, do not attack.
-kick_pt = read_kick_point()
-ball_in_hand = kick_pt is not None
-
 # One ball sample per frame: the only way to know if it is rolling.
 _seen_ball = read_ball()
 if _seen_ball is not None:
     ball_sample(_seen_ball)
+
+# With the ball in hand the attack button KICKS, it does not shoot (game rule
+# and the official Follower playstyle): while you carry it, do not attack.
+kick_pt = read_kick_point()
+ball_in_hand = kick_pt is not None
+if not ball_in_hand and carry_fallback(_seen_ball):
+    ball_in_hand = True
+    kick_pt = safe_kick_point()
 
 # Track the closest teammate too: a pass to a running ally has to lead him.
 try:
@@ -1450,8 +1529,12 @@ if ball_in_hand and not own_goal and persistent_data["time_since_holding_attack"
 
     # Kick at the goal: only with the line clear of enemies. Walls do not veto
     # it because kicks bounce and ball_kick_point already picks the angle.
+    # One kick per second is how a Bull hands the ball back: while carrying,
+    # attacking IS the kick, so the ball is worth more at your feet until the
+    # goal is close, an enemy is on top of you, or the hold gets long.
     if aim is None and not blocked_kick:
-        aim = kick_pt
+        if goal_ahead_tiles() is not None or hold_time >= 1.2 or pressed:
+            aim = kick_pt
 
     if aim is not None:
         # Pressed hard: release the ball now instead of waiting the cooldown.
