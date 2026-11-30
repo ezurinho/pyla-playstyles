@@ -1,0 +1,269 @@
+"""Throw thousands of random match states at ball_hawk.pyla and report breakage.
+
+The playstyle runs inside Pyla with empty __builtins__ and a fixed set of engine
+helpers. A single uncaught exception costs the whole frame (the engine reads
+movement = None and releases the joystick), so every input shape the game can
+produce has to survive.
+
+This fuzzer generates realistic-but-hostile states: 0-3 enemies, 0-2 teammates,
+walls, missing ball, declining or raising helpers, brawlers with and without
+hold_attack, charge supers, wall-ignoring attacks, both unit systems.
+
+    python docs/pyla/fuzz_env.py [iterations]
+
+A failure prints its seed; reproduce it with:
+
+    python docs/pyla/fuzz_env.py 1 --seed 12345
+"""
+import json
+import math
+import os
+import random
+import sys
+import time
+import traceback
+
+import check_env
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BRAW_JSON = os.path.join(
+    HERE, "..", "..",
+    "..", "..", "..", "Games", "jsjsjsjs", "brawl stars",
+    "pyla-stable-v1.1", "cfgs_and_internal", "cfg", "brawlers_info.json",
+)
+
+
+def load_brawlers():
+    for candidate in (
+        BRAW_JSON,
+        "C:/Games/jsjsjsjs/brawl stars/pyla-stable-v1.1/cfgs_and_internal/cfg/brawlers_info.json",
+    ):
+        try:
+            with open(candidate, encoding="utf-8") as fh:
+                return json.load(fh)
+        except Exception:
+            continue
+    # Minimal fallback: enough variety to exercise every archetype branch.
+    return {
+        "bull": {"safe_range": 210.0, "attack_range": 341.0, "super_type": "charge",
+                 "super_range": 704, "speed": 800, "hold_attack": 0,
+                 "ignore_walls_for_attacks": False, "ignore_walls_for_supers": True},
+        "amber": {"safe_range": 300.0, "attack_range": 420.0, "super_type": "damage",
+                  "super_range": 700, "speed": 720, "hold_attack": 1,
+                  "ignore_walls_for_attacks": False, "ignore_walls_for_supers": False},
+        "8bit": {"safe_range": 250.0, "attack_range": 400.0, "super_type": "spawnable",
+                 "super_range": 0, "speed": 600, "hold_attack": 0,
+                 "ignore_walls_for_attacks": False, "ignore_walls_for_supers": False},
+        "piper": {"safe_range": 400.0, "attack_range": 600.0, "super_type": "escape",
+                  "super_range": 900, "speed": 700, "hold_attack": 0,
+                  "ignore_walls_for_attacks": False, "ignore_walls_for_supers": True},
+        "jacky": {"safe_range": 180.0, "attack_range": 213.0, "super_type": "damage",
+                  "super_range": 400, "speed": 770, "hold_attack": 0,
+                  "ignore_walls_for_attacks": True, "ignore_walls_for_supers": False},
+        "mortis": {"safe_range": 150.0, "attack_range": 170.0, "super_type": "dash",
+                   "super_range": 300, "speed": 820, "hold_attack": 0,
+                   "ignore_walls_for_attacks": False, "ignore_walls_for_supers": True},
+    }
+
+
+def pick_brawlers(info, rng, count=8):
+    keys = sorted(info.keys())
+    with_hold = [k for k in keys if (info[k].get("hold_attack") or 0) > 0]
+    charge = [k for k in keys if info[k].get("super_type") == "charge"]
+    spawn = [k for k in keys if info[k].get("super_type") == "spawnable"]
+    walls = [k for k in keys if info[k].get("ignore_walls_for_attacks")]
+    chosen = set(rng.sample(keys, min(count, len(keys))))
+    for pool in (with_hold, charge, spawn, walls):
+        if pool:
+            chosen.add(rng.choice(pool))
+    chosen.add("bull")
+    return sorted(chosen)
+
+
+def rand_box(rng, w=1280.0, h=720.0):
+    size = rng.uniform(28.0, 90.0)
+    x = rng.uniform(0.0, w - size)
+    y = rng.uniform(0.0, h - size)
+    return [round(x, 1), round(y, 1), round(x + size, 1), round(y + size, 1)]
+
+
+def jitter(rng, box, max_shift):
+    """Move a box by up to max_shift px, staying on screen."""
+    dx = rng.uniform(-max_shift, max_shift)
+    dy = rng.uniform(-max_shift, max_shift)
+    x1 = min(max(0.0, box[0] + dx), 1180.0)
+    y1 = min(max(0.0, box[1] + dy), 620.0)
+    w = box[2] - box[0]
+    h = box[3] - box[1]
+    return [x1, y1, x1 + w, y1 + h]
+
+
+def build(seed, info, brawler_pool):
+    rng = random.Random(seed)
+    brawler = rng.choice(brawler_pool)
+    info_b = info.get(brawler) or {}
+
+    ctx, calls = check_env.base_context("no_enemies_no_ball")
+    ctx["brawler"] = brawler
+    ctx["current_brawler"] = brawler
+    ctx["brawlers_info"] = {brawler: info_b}
+
+    player = rand_box(rng)
+    ctx["player_data"] = player
+
+    enemies = [rand_box(rng) for _ in range(rng.choice([0, 0, 1, 1, 2, 2, 3]))]
+    mates = [rand_box(rng) for _ in range(rng.choice([0, 1, 1, 2]))]
+    ctx["enemy_data"] = enemies
+    ctx["teammate_data"] = mates
+    ctx["walls"] = [rand_box(rng, 400.0, 300.0) for _ in range(rng.choice([0, 0, 2, 4, 6]))]
+    ctx["bushes"] = [rand_box(rng) for _ in range(rng.choice([0, 2, 4]))]
+
+    # Engine-reported ranges: tiles on 1.1, pixels on older builds.
+    px_build = rng.random() < 0.3
+    if px_build:
+        ctx["get_brawler_range"] = lambda name, _i=info_b: [
+            float(_i.get("safe_range") or 200.0),
+            float(_i.get("attack_range") or 340.0),
+            float(_i.get("super_range") or 500.0),
+        ]
+        ctx["tiles_between"] = lambda a, b: math.hypot(a[0] - b[0], a[1] - b[1])
+    else:
+        ctx["get_brawler_range"] = lambda name, _i=info_b: [
+            float(_i.get("safe_range") or 200.0) / 60.0,
+            float(_i.get("attack_range") or 340.0) / 60.0,
+            float(_i.get("super_range") or 500.0) / 60.0,
+        ]
+
+    # Ball scenarios: none, free, carried by a mate, carried by an enemy, held.
+    mode = rng.choice(["none", "free", "free", "free", "mate", "enemy", "held"])
+    if mode == "none":
+        ctx["find_ball"] = lambda: None
+        ctx["ball_kick_point"] = lambda: None
+    elif mode == "free":
+        ball = (rng.uniform(100.0, 1180.0), rng.uniform(80.0, 640.0))
+        ctx["find_ball"] = lambda _b=ball: _b
+        ctx["ball_kick_point"] = lambda: None
+    elif mode == "mate":
+        if mates:
+            mb = rng.choice(mates)
+            ball = ((mb[0] + mb[2]) / 2.0, (mb[1] + mb[3]) / 2.0)
+        else:
+            ball = (640.0, 360.0)
+        ctx["find_ball"] = lambda _b=ball: _b
+        ctx["ball_kick_point"] = lambda: None
+    elif mode == "enemy":
+        if enemies:
+            eb = rng.choice(enemies)
+            ball = ((eb[0] + eb[2]) / 2.0, (eb[1] + eb[3]) / 2.0)
+        else:
+            ball = (640.0, 360.0)
+        ctx["find_ball"] = lambda _b=ball: _b
+        ctx["ball_kick_point"] = lambda: None
+    else:
+        pcx = (player[0] + player[2]) / 2.0
+        pcy = (player[1] + player[3]) / 2.0
+        ctx["find_ball"] = lambda _p=(pcx, pcy + 20.0): _p
+        ctx["ball_kick_point"] = lambda _p=(pcx, pcy - 200.0): _p
+
+    # Abilities and map: present, absent, or raising.
+    ctx["is_super_ready"] = rng.random() < 0.5
+    ctx["is_gadget_ready"] = rng.random() < 0.5
+    ctx["is_hypercharge_ready"] = rng.random() < 0.2
+    map_mode = rng.choice(["none", "dict", "list", "raise"])
+    if map_mode == "dict":
+        ctx["map_position"] = lambda: {"col": rng.randint(0, 20), "row": rng.randint(0, 30),
+                                       "map_size": [21, 33]}
+    elif map_mode == "list":
+        ctx["map_position"] = lambda: [rng.choice([None, 7]), rng.choice([None, 12]), None]
+    elif map_mode == "raise":
+        def _boom():
+            raise RuntimeError("map unavailable")
+        ctx["map_position"] = _boom
+    else:
+        ctx["map_position"] = lambda: None
+
+    # Helpers that sometimes decline to answer, like a real detection drop.
+    if rng.random() < 0.2:
+        ctx["move_towards"] = lambda *a, **k: None
+    if rng.random() < 0.2:
+        ctx["screen_to_joystick"] = lambda *a, **k: None
+    if rng.random() < 0.2:
+        ctx["find_closest_teammate"] = lambda *a, **k: (None, None)
+    if rng.random() < 0.15:
+        ctx["is_path_blocked"] = lambda *a, **k: True
+    if rng.random() < 0.15:
+        ctx["is_in_brawlball_goal"] = lambda *a, **k: "player"
+    if rng.random() < 0.10:
+        # Helpers that answer with the wrong shape instead of declining.
+        ctx["move_towards"] = lambda *a, **k: [0.0, -75.0]
+    if rng.random() < 0.10:
+        ctx["find_ball"] = lambda: (float("nan"), float("nan"))
+    if rng.random() < 0.10:
+        ctx["map_center_point"] = lambda: None
+    if rng.random() < 0.10:
+        # A brawler whose info is missing the numbers the playstyle expects.
+        ctx["brawlers_info"] = {ctx["brawler"]: {}}
+
+    return ctx, calls, mode, px_build
+
+
+def main(argv):
+    iterations = 400
+    seed_base = 1000
+    if len(argv) > 1 and argv[1].isdigit():
+        iterations = int(argv[1])
+    if "--seed" in argv:
+        seed_base = int(argv[argv.index("--seed") + 1])
+
+    with open(os.path.join(HERE, "ball_hawk.pyla"), encoding="utf-8") as fh:
+        fh.readline()
+        body = fh.read()
+    code = compile(body, "<ball_hawk>", "exec")
+
+    info = load_brawlers()
+    rng = random.Random(seed_base)
+    pool = pick_brawlers(info, rng, 8)
+
+    failures = {}
+    invalid = still = total = 0
+    for i in range(iterations):
+        seed = seed_base + i
+        persistent = {}  # the engine keeps one dict for the whole match
+        for frame in range(3):  # three frames: state machines and clocks
+            total += 1
+            ctx, calls, mode, px_build = build(seed + frame, info, pool)
+            ctx["persistent_data"] = persistent
+            g = dict(check_env.SAFE_GLOBALS)
+            g.update(ctx)
+            g["__builtins__"] = {}
+            try:
+                exec(code, g)
+            except Exception:
+                key = traceback.format_exc().strip().splitlines()[-1]
+                failures.setdefault(key, (seed, mode, px_build, ctx["brawler"]))
+                break
+            mv = g.get("movement")
+            ok = (
+                isinstance(mv, (tuple, list)) and len(mv) == 2
+                and all(isinstance(v, (int, float)) for v in mv)
+                and abs(mv[0]) <= 76.0 and abs(mv[1]) <= 76.0
+            )
+            if not ok:
+                failures.setdefault("movement invalido: %r" % (mv,), (seed, mode, px_build, ctx["brawler"]))
+            elif abs(mv[0]) < 1.0 and abs(mv[1]) < 1.0:
+                still += 1
+
+    print("iteraciones: %d | frames ejecutados: %d | brawlers: %d" % (iterations, total, len(pool)))
+    print("frames quietos: %d (%.1f%%)" % (still, 100.0 * still / max(1, total)))
+    if not failures:
+        print("sin excepciones y sin movimientos invalidos")
+        return 0
+    print("FALLOS: %d unico(s)" % len(failures))
+    for msg, where in failures.items():
+        seed, mode, px_build, brawler = where
+        print("  %-60s seed=%d ball=%s px=%s brawler=%s" % (msg[:60], seed, mode, px_build, brawler))
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
