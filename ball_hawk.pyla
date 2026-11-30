@@ -1,4 +1,4 @@
-{"name": "BALL HAWK v2.14", "description": "Native Brawl Ball for Pyla 1.1: ally-aware firing (never wastes a shot into a teammate's back), passes that lead a running teammate, a fail-safe objective path so the bot never stands without a decision, plus projectile-aware aim, short-range auto-aim, goal-mouth dash, unit auto-detection, kickoff race and last man goal cover.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
+{"name": "BALL HAWK v2.15", "description": "Native Brawl Ball for Pyla 1.1: possession beats a trade (takes a ball at its feet even with an enemy close), solo defence when no teammate is detected, effective-range shooting so it stops whiffing at the exact edge, plus ally-aware fire, pass leading, AFK fail-safe, projectile-aware aim, goal-mouth dash and kickoff race.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
 
 # ======================================================================
 #  BALL HAWK - BRAWL BALL  (Pyla 1.1 native API: every distance in TILES)
@@ -854,6 +854,16 @@ def objective_movement():
             return walk(goal_cover_point(ball_pt))
         return guard_half()
 
+    # Nobody else detected on your team (dead, off-screen, respawning): the
+    # goal is yours to cover, no matter what the lane logic says.
+    if not teammate_data and ball_pt is not None:
+        try:
+            _solo_gap = dist(player_pos, ball_pt)
+        except:
+            _solo_gap = 99.0
+        if ball_is_ours(ball_pt, _solo_gap):
+            return walk(defend_spot(ball_pt))
+
     if ball_pt is not None:
         # A teammate carries: give him a passing option instead of crowding.
         if carrier(ball_pt) == "mate":
@@ -1076,7 +1086,9 @@ else:
         except:
             hittable = False
 
-        in_range = enemy_dist <= attack_range
+        # 0.95: a shot fired at the exact edge of the range lands short of a
+        # moving target, and the last tile of a shotgun spread is empty air.
+        in_range = enemy_dist <= attack_range * 0.95
 
         # --- super ---
         st = info.get("super_type", "damage")
@@ -1215,8 +1227,12 @@ else:
                 _ball_gap = dist(player_pos, _seen_ball)
             except:
                 _ball_gap = 99.0
-        _ball_first = (not holding_ball) and _free_now and _ball_gap <= 12.0 \
-            and enemy_dist > attack_range * 0.85
+        # A ball at your feet is possession, and possession beats a trade:
+        # take it even with an enemy breathing on you.
+        _ball_first = (not holding_ball) and _free_now and (
+            _ball_gap <= 2.5
+            or (_ball_gap <= 12.0 and enemy_dist > attack_range * 0.85)
+        )
 
         if not chase or _ball_first:
             # Out of range and without the ball: do not cross the map to kill.
