@@ -86,21 +86,34 @@ def base_context(scenario):
     def entity_pos(box):
         return ((box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0)
 
+    def closest(boxes, origin):
+        """Nearest box by ground distance, in tiles, like the engine does."""
+        best_pos = None
+        best_gap = None
+        for box in boxes or ():
+            pos = entity_pos(box)
+            gap = math.hypot(pos[0] - origin[0], pos[1] - origin[1]) / 36.0
+            if best_gap is None or gap < best_gap:
+                best_pos, best_gap = pos, gap
+        return best_pos, best_gap
+
     calls = {"move": [], "attack": 0, "super": 0, "gadget": 0}
 
     ctx.update({
         "get_entity_pos": entity_pos,
         "get_distance": lambda a, b: math.hypot(a[0] - b[0], a[1] - b[1]),
         "get_actual_player_box": lambda b: list(b),
-        "get_brawler_range": lambda name: [210, 341, 704],
+        # 1.1 documents ranges in TILES (the skeleton says so). A build that
+        # answers pixels is covered by the px_build scenario below.
+        "get_brawler_range": lambda name: [3.5, 5.68, 11.73],
         "is_there_enemy": lambda e: bool(e),
         "attack": lambda *a, **k: calls.__setitem__("attack", calls["attack"] + 1),
         "use_super": lambda *a, **k: calls.__setitem__("super", calls["super"] + 1),
         "use_gadget": lambda *a, **k: calls.__setitem__("gadget", calls["gadget"] + 1),
         "use_hypercharge": lambda *a, **k: None,
         "get_random_movement": lambda: (75.0, 0.0),
-        "find_closest_enemy": lambda *a, **k: (None, None),
-        "find_closest_teammate": lambda *a, **k: (None, None),
+        "find_closest_enemy": lambda enemies, pp, w, skill: closest(enemies, pp),
+        "find_closest_teammate": lambda mates, pp, w: closest(mates, pp),
         "is_there_poison_gas": lambda *a, **k: {"up": 0, "down": 0, "left": 0, "right": 0},
         "is_path_blocked": lambda *a, **k: False,
         "is_enemy_hittable": lambda *a, **k: True,
@@ -157,8 +170,11 @@ def base_context(scenario):
     elif scenario == "enemy_close":
         ctx["enemy_data"] = [[620.0, 300.0, 700.0, 380.0]]
     elif scenario == "enemy_with_ally_on_line":
+        # Enemy straight to the right at the same height, ally exactly on the
+        # line between you and him: firing is a wasted shot, so it must not
+        # fire at all (it steps sideways instead).
         ctx["enemy_data"] = [[900.0, 400.0, 980.0, 480.0]]
-        ctx["teammate_data"] = [[740.0, 420.0, 820.0, 500.0]]
+        ctx["teammate_data"] = [[750.0, 400.0, 810.0, 480.0]]
     elif scenario == "holding_ball":
         ctx["ball_kick_point"] = lambda: (640.0, 120.0)
         ctx["find_ball"] = lambda: (660.0, 420.0)
@@ -177,6 +193,26 @@ def base_context(scenario):
         ctx["brawler"] = "nosuchbrawler"
         ctx["current_brawler"] = "nosuchbrawler"
         ctx["brawlers_info"] = {}
+    elif scenario == "px_build":
+        # Same fight, but the engine answers in pixels on both sides: ranges and
+        # distances. The UNIT detection in the playstyle has to normalise them.
+        ctx["get_brawler_range"] = lambda name: [210.0, 341.0, 704.0]
+        ctx["tiles_between"] = lambda a, b: math.hypot(a[0] - b[0], a[1] - b[1])
+        ctx["find_ball"] = lambda: (700.0, 250.0)
+        ctx["enemy_data"] = [[900.0, 200.0, 980.0, 280.0]]
+    elif scenario == "carry_strict_engine":
+        # ball_kick_point() says nothing, but the ball sits at your feet and the
+        # goal is a kick away: the fallback must claim possession and kick.
+        ctx["player_data"] = [600.0, 700.0, 680.0, 780.0]
+        ctx["find_ball"] = lambda: (640.0, 690.0)
+        ctx["ball_kick_point"] = lambda: None
+        ctx["is_in_brawlball_goal"] = lambda *a, **k: "enemy"
+    elif scenario == "carry_dribble":
+        # Same possession, but the goal is not close: keep the ball, do not kick
+        # it away. A kick is the only attack a carrier has, and Bull needs it.
+        ctx["player_data"] = [600.0, 500.0, 680.0, 580.0]
+        ctx["find_ball"] = lambda: (640.0, 490.0)
+        ctx["ball_kick_point"] = lambda: None
     elif scenario == "engine_returns_none":
         # A helper that answers None must never become the movement.
         ctx["move_towards"] = lambda *a, **k: None
@@ -221,6 +257,9 @@ SCENARIOS = [
     "no_enemies_no_ball",
     "unknown_brawler",
     "towards_zero",
+    "px_build",
+    "carry_strict_engine",
+    "carry_dribble",
     "engine_returns_none",
     "screen_to_joystick_none",
     "ball_far_and_none_helpers",
@@ -239,9 +278,9 @@ def main():
 
     failures = 0
     print("playstyle: %s" % path)
-    print("%-24s %8s %10s %10s  %s" % ("scenario", "frames", "still", "invalid", "result"))
+    print("%-24s %8s %10s %10s %6s  %s" % ("scenario", "frames", "still", "invalid", "kicks", "result"))
     for scenario in SCENARIOS:
-        still = invalid = frames = 0
+        still = invalid = frames = kicks = 0
         errors = []
         persistent = {}
         for _ in range(8):
@@ -265,6 +304,7 @@ def main():
                 and abs(mv[0]) <= MAX_JOY + 0.5
                 and abs(mv[1]) <= MAX_JOY + 0.5
             )
+            kicks += calls["attack"]
             if not ok:
                 invalid += 1
                 errors.append("movement=%r" % (mv,))
@@ -275,7 +315,7 @@ def main():
             tail = errors[0]
         else:
             tail = "OK"
-        print("%-24s %8d %10d %10d  %s" % (scenario, frames, still, invalid, tail))
+        print("%-24s %8d %10d %10d %6d  %s" % (scenario, frames, still, invalid, kicks, tail))
 
     print()
     if failures:
