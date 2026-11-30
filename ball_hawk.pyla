@@ -1,4 +1,4 @@
-{"name": "BALL HAWK v2.22", "description": "Native Brawl Ball for Pyla 1.1: dribbles instead of kicking the ball away every second (a kick is the only attack you have while carrying and Bull is a carrier), possession fallback when ball_kick_point is strict, tile size from the engine, movement validated before it leaves the frame, sidestep off a blocking teammate, keeper that slides with the ball and map-free edge guard.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
+{"name": "BALL HAWK v2.23", "description": "Native Brawl Ball for Pyla 1.1: the last-command fail-safe now survives the whole frame (an early reset was wiping it), goal probes cached per frame, dribbles instead of kicking the ball away every second, possession fallback, engine tile size, movement validated before it leaves the frame, sidestep off a blocking teammate and map-free edge guard.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
 
 # ======================================================================
 #  BALL HAWK - BRAWL BALL  (Pyla 1.1 native API: every distance in TILES)
@@ -110,7 +110,8 @@ def dist(a, b):
         return math.hypot(a[0] - b[0], a[1] - b[1]) * UNIT
 
 player_pos = get_entity_pos(player_data)
-movement = (0.0, 0.0)
+# movement is NOT reset here on purpose: the prologue seeded it with the last
+# good command and this line used to wipe that fail-safe.
 
 screen_h = 1080.0
 try:
@@ -472,17 +473,26 @@ def free_ball(ball_pt):
     return True
 
 
+_goal_cache = {"frame": None, "val": None}
+
+
 def goal_ahead_tiles():
     """How many tiles the enemy goal mouth is, straight up, or None.
     A tank carrying the ball should keep it until the goal is a kick away;
-    probing the goal is the only map-free way to know that."""
+    probing the goal is the only map-free way to know that. Three engine calls
+    per frame while carrying, so the answer is cached for the frame."""
+    if _goal_cache["frame"] == now:
+        return _goal_cache["val"]
+    _goal_cache["frame"] = now
+    _goal_cache["val"] = None
     for _t in (4.0, 6.0, 8.0):
         try:
             if is_in_brawlball_goal(point_at_tiles(player_pos, 0.0, _t), 0.0) == "enemy":
-                return _t
+                _goal_cache["val"] = _t
+                break
         except:
             continue
-    return None
+    return _goal_cache["val"]
 
 
 def safe_kick_point():
@@ -1627,8 +1637,10 @@ if movement is None:
     movement = (0.0, 0.0)
 # Remember the last good command: the next frame starts from it, so a mid-frame
 # error keeps the brawler walking instead of freezing it.
-if movement == (movement[0], movement[1]):
+try:
     persistent_data["bb_last_cmd"] = (movement[0], movement[1])
+except:
+    pass
 try:
     if movement not in _planned and blocked(movement):
         persistent_data["bb_stuck"] = persistent_data.get("bb_stuck", 0) + 1
