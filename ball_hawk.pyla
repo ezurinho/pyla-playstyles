@@ -835,7 +835,11 @@ else:
                 and not ball_in_hand:
             if now - persistent_data["bb_last_super"] >= SUPER_COOLDOWN:
                 reach = super_range
-                if st in ("spawnable", "other"):
+                if st == "spawnable":
+                    # A spawnable super is placed where the fight is: at double
+                    # range (8-BIT's booster) it lands nowhere useful.
+                    reach = super_range
+                elif st == "other":
                     reach = super_range * 2.0
                 elif _name in ("stu", "surge", "trunk") and st == "charge":
                     reach = super_range + attack_range
