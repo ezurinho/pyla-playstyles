@@ -43,7 +43,29 @@ def segment_hits_wall(p1, p2, wall, steps=14):
     return False
 
 
-def build_ctx(frame, persistent, shots):
+class _Clock(object):
+    """Virtual engine clock: one frame is 1/60 s.
+
+    The playstyle measures every cooldown (kick, dribble, super, gadget) with
+    time.time(). Replaying at wall-clock speed compressed a whole match into a
+    couple of real seconds, so the first super started a 1.2 s cooldown that
+    swallowed the rest of the log and the replay under-reported every gated
+    action. A virtual clock makes those timers behave like the real game."""
+
+    def __init__(self, start=1000.0):
+        self.t = start
+
+    def time(self):
+        return self.t
+
+    def monotonic(self):
+        return self.t
+
+    def perf_counter(self):
+        return self.t
+
+
+def build_ctx(frame, persistent, shots, abilities=(0, 0)):
     det = frame.get("det") or {}
     player = (det.get("player") or [None])[0]
     if not player:
@@ -110,9 +132,9 @@ def build_ctx(frame, persistent, shots):
         "current_brawler": frame.get("_brawler") or "bull",
         "brawlers_info": {frame.get("_brawler") or "bull": info},
         "persistent_data": persistent,
-        "is_gadget_ready": False,
+        "is_gadget_ready": abilities[0],
         "is_hypercharge_ready": False,
-        "is_super_ready": False,
+        "is_super_ready": abilities[1],
         "TILE_SIZE": TILE,
         "JOYSTICK_RADIUS": 100,
         "width_ratio": 2.0 / 3.0,
@@ -137,8 +159,8 @@ def build_ctx(frame, persistent, shots):
         ],
         "is_there_enemy": lambda e: bool(e),
         "attack": lambda *a, **k: shots.__setitem__(0, shots[0] + 1),
-        "use_super": lambda *a, **k: None,
-        "use_gadget": lambda *a, **k: None,
+        "use_super": lambda *a, **k: shots.__setitem__(1, shots[1] + 1),
+        "use_gadget": lambda *a, **k: shots.__setitem__(2, shots[2] + 1),
         "use_hypercharge": lambda *a, **k: None,
         "get_random_movement": lambda: (0.0, -75.0),
         "find_closest_enemy": lambda enemies_, pp, w, skill: _closest(enemies_, pp),
@@ -205,8 +227,19 @@ def replay(path, code, info_by_brawler):
     chased = chased_total = 0
     reasons = {"carrying": 0, "enemy_pressure": 0, "rival_closer": 0, "keeper": 0, "other": 0}
     samples = []
-    shots = [0]
+    shots = [0, 0, 0]  # attacks, supers, gadgets
     errs = []
+    idx = 0
+    clock = _Clock()
+    # Realistic charge model: after a use the ability is gone for a while,
+    # like a real recharge. "Ready 35% of frames" fired every 1.2 s and said
+    # nothing about whether the bot uses the window when it opens.
+    SUPER_RECHARGE = 22.0
+    GADGET_RECHARGE = 40.0
+    super_free_at = gadget_free_at = 0.0
+    super_ready_since = gadget_ready_since = None
+    super_wait = [0.0, 0]
+    gadget_wait = [0.0, 0]
     with gzip.open(path, "rt", encoding="utf-8", errors="ignore") as fh:
         for line in fh:
             try:
@@ -218,14 +251,23 @@ def replay(path, code, info_by_brawler):
             brawler = o.get("_brawler") or brawler
             o["_brawler"] = brawler
             o["_brawler_info"] = info_by_brawler.get(brawler) or {}
-            built = build_ctx(o, persistent, shots)
+            idx += 1
+            abilities = (clock.t >= gadget_free_at, clock.t >= super_free_at)
+            if abilities[1] and super_ready_since is None:
+                super_ready_since = clock.t
+            if abilities[0] and gadget_ready_since is None:
+                gadget_ready_since = clock.t
+            built = build_ctx(o, persistent, shots, abilities)
             if built is None:
                 continue
+            clock.t += 1.0 / 60.0
+            built[0]["time"] = clock
             ctx, player_pos, ball, enemies, mates = built
             frames += 1
             g = dict(check_env.SAFE_GLOBALS)
             g.update(ctx)
             g["__builtins__"] = {}
+            before = list(shots)
             try:
                 exec(code, g)
             except Exception as exc:
@@ -233,6 +275,18 @@ def replay(path, code, info_by_brawler):
                 if len(errs) < 5:
                     errs.append("%s: %s" % (type(exc).__name__, exc))
                 continue
+            if shots[1] != before[1]:
+                if super_ready_since is not None:
+                    super_wait[0] += clock.t - super_ready_since
+                    super_wait[1] += 1
+                super_ready_since = None
+                super_free_at = clock.t + SUPER_RECHARGE
+            if shots[2] != before[2]:
+                if gadget_ready_since is not None:
+                    gadget_wait[0] += clock.t - gadget_ready_since
+                    gadget_wait[1] += 1
+                gadget_ready_since = None
+                gadget_free_at = clock.t + GADGET_RECHARGE
             mv = g.get("movement")
             if not (isinstance(mv, (tuple, list)) and len(mv) == 2):
                 continue
@@ -301,6 +355,12 @@ def replay(path, code, info_by_brawler):
         "reasons": reasons,
         "samples": samples,
         "shots": shots[0],
+        "supers": shots[1],
+        "gadgets": shots[2],
+        "super_wait": super_wait[0],
+        "super_n": super_wait[1],
+        "gadget_wait": gadget_wait[0],
+        "gadget_n": gadget_wait[1],
         "errs": errs,
     }
 
@@ -335,7 +395,9 @@ def main(argv):
         return 1
 
     print("%-34s %7s %8s %8s %10s" % ("log", "frames", "quieto", "exc", "va al balon"))
-    total = {"frames": 0, "still": 0, "exceptions": 0, "chased": 0, "chased_total": 0, "shots": 0}
+    total = {"frames": 0, "still": 0, "exceptions": 0, "chased": 0, "chased_total": 0,
+             "shots": 0, "supers": 0, "gadgets": 0, "super_wait": 0.0, "super_n": 0,
+             "gadget_wait": 0.0, "gadget_n": 0}
     total_reasons = {}
     all_errs = []
     for path in files:
@@ -352,11 +414,15 @@ def main(argv):
             100.0 * r["still"] / max(1, r["frames"]), r["exceptions"], chase))
 
     print()
-    print("total: %d frames | quieto %.1f%% | excepciones %d | va al balon libre %.0f%% (%d casos) | disparos %d" % (
+    print("total: %d frames | quieto %.1f%% | excepciones %d | va al balon libre %.0f%% (%d casos)" % (
         total["frames"], 100.0 * total["still"] / max(1, total["frames"]),
         total["exceptions"],
-        100.0 * total["chased"] / max(1, total["chased_total"]), total["chased_total"],
-        total["shots"]))
+        100.0 * total["chased"] / max(1, total["chased_total"]), total["chased_total"]))
+    print("ataques %d | supers %d (espera media %.1f s) | gadgets %d (%.1f s)" % (
+        total["shots"], total["supers"],
+        total["super_wait"] / total["super_n"] if total["super_n"] else -1.0,
+        total["gadgets"],
+        total["gadget_wait"] / total["gadget_n"] if total["gadget_n"] else -1.0))
     print("  con balon libre lejos (>3 tiles), que estaba haciendo:")
     for k in sorted(total_reasons, key=lambda x: -total_reasons[x]):
         print("    %-16s %7d" % (k, total_reasons[k]))
