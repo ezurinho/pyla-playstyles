@@ -1,4 +1,4 @@
-{"name": "BALL HAWK v2.6", "description": "Native Brawl Ball for Pyla 1.1: passing game (into space, reset pass, 2s rule), last man covers the goal from a bush, ground-correct movement, lane discipline, edge guard, defensive spots that never sit inside the own cage, supports the carrier, cuts the enemy carrier, weighted retreat and predicted super aim.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
+{"name": "BALL HAWK v2.7", "description": "Native Brawl Ball for Pyla 1.1: real ball pickup (walks into the ball, never stops beside it), wall-checked shots from the current position, passing game (into space, reset pass, 2s rule), last man covers the goal from a bush, ground-correct movement, lane discipline, edge guard and defensive spots outside the own cage.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
 
 # ======================================================================
 #  BALL HAWK - BRAWL BALL  (Pyla 1.1 native API: every distance in TILES)
@@ -305,7 +305,9 @@ def fire_at(coords, dist):
             tx, ty = constrain_enemy_prediction((tx, ty))
         except:
             pass
-        aim_pt = get_hittable_aim_point(shoot_from, (tx, ty), walls, "attack")
+        # Wall check from where you stand NOW: shoot_from is a prediction, and
+        # a wall between the player and the shot is what makes it eat the wall.
+        aim_pt = get_hittable_aim_point(player_pos, (tx, ty), walls, "attack")
         if aim_pt is None:
             if not is_thrower:
                 return  # a straight shot cannot reach: do not waste ammo
@@ -315,7 +317,7 @@ def fire_at(coords, dist):
         if auto_ok and aim_pt == (tx, ty):
             attack()
         else:
-            attack(x=aim_pt[0] - shoot_from[0], y=aim_pt[1] - shoot_from[1], relative=True)
+            attack(x=aim_pt[0] - player_pos[0], y=aim_pt[1] - player_pos[1], relative=True)
     except:
         attack()
 
@@ -520,14 +522,21 @@ def ball_behind(ball_pt):
 
 def approach_side(ball_pt):
     """Approach the ball from the side opposite the closest enemy, so you do
-    not arrive with your back to the fight."""
+    not arrive with your back to the fight. Close in, the ball itself is the
+    target: stopping beside it is exactly how a pickup never happens."""
     if enemy_coords is None:
         return ball_pt
     try:
-        offset = 1.5 if enemy_coords[0] < ball_pt[0] else -1.5
+        gap = tiles_between(player_pos, ball_pt)
+    except:
+        gap = 99.0
+    if gap <= 3.0:
+        return ball_pt
+    try:
+        offset = 1.0 if enemy_coords[0] < ball_pt[0] else -1.0
         return point_at_tiles(ball_pt, offset, 0.0)
     except:
-        dx = 90.0 if enemy_coords[0] < ball_pt[0] else -90.0
+        dx = 60.0 if enemy_coords[0] < ball_pt[0] else -60.0
         return (ball_pt[0] + dx, ball_pt[1])
 
 
@@ -725,8 +734,10 @@ def objective_movement():
             ball_dist = tiles_between(player_pos, ball_pt)
         except:
             ball_dist = math.hypot(ball_pt[0] - player_pos[0], ball_pt[1] - player_pos[1]) / 60.0
-        if ball_dist <= GRAB_TILES:
-            return walk(ahead(3.0))
+        if ball_dist <= 0.8:
+            # Touching distance: keep pressing into the ball, the pickup
+            # happens there. Walking up early leaves the ball behind.
+            return walk(ball_pt)
         return contest_ball(ball_pt, ball_dist)
 
     return lane_push()
@@ -758,6 +769,10 @@ def contest_ball(ball_pt, ball_dist):
         if ball_is_ours(ball_pt, ball_dist):
             return walk(defend_spot(ball_pt))
         return lane_push()
+
+    # Body touch: at this distance no enemy wins the race, count them anyway.
+    if ball_dist <= 2.0 and (real is None or real <= 4.0):
+        return walk(approach_side(ball_pt))
 
     if real <= CHASE_TILES and rivals_closer <= 1:
         return walk(approach_side(ball_pt))
