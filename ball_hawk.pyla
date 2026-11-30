@@ -1,4 +1,4 @@
-{"name": "BALL HAWK v2.16", "description": "Native Brawl Ball for Pyla 1.1: map-free edge guard and scoring dash (map_position is unknown most of the match, which silently disabled both), plus possession-first, solo defence, effective-range shooting, ally-aware fire, pass leading, AFK fail-safe and kickoff race.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
+{"name": "BALL HAWK v2.17", "description": "Native Brawl Ball for Pyla 1.1: keeper that never freezes (the match logs showed 71% of frames with no movement at all), bush waiting with a timeout, map-free edge guard and scoring dash, plus possession-first, solo defence, ally-aware fire and kickoff race.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
 
 # ======================================================================
 #  BALL HAWK - BRAWL BALL  (Pyla 1.1 native API: every distance in TILES)
@@ -810,11 +810,23 @@ def is_last_back():
 
 def hide_in_bush():
     """Wait hidden: step into the nearest bush, or None when there is none.
-    Bushes are where the counter-attack starts: the keeper should not stand
-    in the open while nothing happens."""
+    Hiding is a waiting move, not a parking spot: after a couple of seconds
+    the keeper steps out and repositions, and he does not dive back in for a
+    few seconds, so he can never freeze in place for a whole match."""
+    if now < (persistent_data.get("bb_hide_until") or 0.0):
+        return None
     try:
         if is_in_bush(player_pos):
-            return (0.0, 0.0)
+            since = persistent_data.get("bb_hide_since")
+            if since is None:
+                persistent_data["bb_hide_since"] = now
+                return (0.0, 0.0)
+            if now - since < 2.5:
+                return (0.0, 0.0)
+            persistent_data["bb_hide_since"] = None
+            persistent_data["bb_hide_until"] = now + 4.0
+            return None
+        persistent_data["bb_hide_since"] = None
         bpt, btiles = nearest_bush(player_pos)
     except:
         return None
@@ -824,20 +836,51 @@ def hide_in_bush():
 
 
 def guard_half():
-    """The last man covers the counter: never crosses the halfway line, and
-    waits inside the closest bush when there is one."""
-    try:
-        _gc, row, size = map_info()
-        if row is not None and size and size[1]:
-            line = size[1] * 0.55
+    """The last man covers the counter: never crosses the halfway line, but he
+    does NOT freeze there. The match logs showed 71% of combat frames with no
+    movement command at all, and this branch was the reason: with the map row
+    unknown it only hid or stood still. A keeper who stands still is a keeper
+    who is not covering anything."""
+    ball_pt = read_ball()
+    _col, row, size = map_info()
+
+    if row is not None and size and size[1]:
+        line = size[1] * 0.55
+        try:
             if row < line:
                 return walk(point_at_tiles(player_pos, 0.0, (line - row) + 0.5))
-    except:
-        pass
+        except:
+            pass
+        if ball_pt is not None:
+            try:
+                side = dist((ball_pt[0], player_pos[1]), player_pos)
+                if ball_pt[0] < player_pos[0]:
+                    side = -side
+                if abs(side) > 1.0:
+                    return walk(point_at_tiles(player_pos, max(-6.0, min(6.0, side * 0.8)), 0.0))
+            except:
+                pass
+        return (0.0, 0.0)
+
+    # Map unknown: hold a line behind you and slide with the ball.
+    if ball_pt is not None:
+        try:
+            gap_y = 4.0 if ball_pt[1] < player_pos[1] else 1.5
+            side = dist((ball_pt[0], player_pos[1]), player_pos)
+            if ball_pt[0] < player_pos[0]:
+                side = -side
+            target = point_at_tiles(player_pos, max(-6.0, min(6.0, side * 0.8)), -gap_y)
+            return walk(target)
+        except:
+            pass
+
     hidden = hide_in_bush()
     if hidden is not None:
         return hidden
-    return (0.0, 0.0)
+    try:
+        return walk(point_at_tiles(player_pos, 0.0, -3.0))
+    except:
+        return (0.0, 0.0)
 
 
 def objective_movement():
