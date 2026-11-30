@@ -1,0 +1,289 @@
+"""Run ball_hawk.pyla the way Pyla runs it, then check the answer.
+
+Pyla executes a playstyle with `__builtins__` emptied (see utils.interpret_pyla_code):
+only math, random, time and the engine-injected names exist. A NameError anywhere
+in the frame makes the engine read `movement = None`, release the joystick and
+stand still. That failure is invisible in a normal syntax check, so this harness
+reproduces the real globals and fails loudly instead.
+
+    python docs/pyla/check_env.py
+"""
+import math
+import os
+import random
+import sys
+import time
+import traceback
+
+MAX_JOY = 75.0
+
+SAFE_GLOBALS = {
+    "math": math,
+    "PI": math.pi,
+    "random": random,
+    "abs": abs,
+    "min": min,
+    "max": max,
+    "sum": sum,
+    "round": round,
+    "len": len,
+    "range": range,
+    "zip": zip,
+    "map": map,
+    "int": int,
+    "float": float,
+    "str": str,
+    "print": lambda *a, **k: None,
+    "time_now": lambda: time.time(),
+    "random_int": random.randint,
+    "time": time,
+}
+
+BULL = {
+    "safe_range": 210.0,
+    "attack_range": 341.0,
+    "super_type": "charge",
+    "super_range": 704,
+    "ignore_walls_for_attacks": False,
+    "ignore_walls_for_supers": True,
+    "hold_attack": 0,
+    "speed": 800,
+    "attack_projectile_speed": 2853,
+    "attack_projectile_radius": 0,
+}
+
+
+def base_context(scenario):
+    ctx = {
+        "player_data": [600.0, 400.0, 680.0, 480.0],
+        "enemy_data": [],
+        "teammate_data": [],
+        "brawler": "bull",
+        "current_brawler": "bull",
+        "walls": [[100.0, 100.0, 200.0, 200.0]],
+        "bushes": [[300.0, 300.0, 420.0, 420.0]],
+        "brawlers_info": {"bull": dict(BULL)},
+        "persistent_data": {},
+        "is_gadget_ready": False,
+        "is_hypercharge_ready": False,
+        "is_super_ready": False,
+        "TILE_SIZE": 36.0,
+        "JOYSTICK_RADIUS": 100,
+        "width_ratio": 2.0 / 3.0,
+        "height_ratio": 2.0 / 3.0,
+        "debug": False,
+        "last_movement": "",
+        "last_movement_change_time": 0.0,
+        "seconds_to_hold_attack_after_reaching_max": 0.0,
+        "width": 1920,
+        "height": 1080,
+        "options": {},
+        "true": True,
+        "false": False,
+        "null": None,
+    }
+
+    def entity_pos(box):
+        return ((box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0)
+
+    calls = {"move": [], "attack": 0, "super": 0, "gadget": 0}
+
+    ctx.update({
+        "get_entity_pos": entity_pos,
+        "get_distance": lambda a, b: math.hypot(a[0] - b[0], a[1] - b[1]),
+        "get_actual_player_box": lambda b: list(b),
+        "get_brawler_range": lambda name: [210, 341, 704],
+        "is_there_enemy": lambda e: bool(e),
+        "attack": lambda *a, **k: calls.__setitem__("attack", calls["attack"] + 1),
+        "use_super": lambda *a, **k: calls.__setitem__("super", calls["super"] + 1),
+        "use_gadget": lambda *a, **k: calls.__setitem__("gadget", calls["gadget"] + 1),
+        "use_hypercharge": lambda *a, **k: None,
+        "get_random_movement": lambda: (75.0, 0.0),
+        "find_closest_enemy": lambda *a, **k: (None, None),
+        "find_closest_teammate": lambda *a, **k: (None, None),
+        "is_there_poison_gas": lambda *a, **k: {"up": 0, "down": 0, "left": 0, "right": 0},
+        "is_path_blocked": lambda *a, **k: False,
+        "is_enemy_hittable": lambda *a, **k: True,
+        "rotate_movement": lambda mv, ang: mv,
+        "normalize_move": lambda x, y, r=100: (x, y),
+        "must_brawler_hold_attack": lambda *a, **k: False,
+        "move_towards": lambda *a, **k: (0.0, -75.0),
+        "find_path": lambda *a, **k: [(600.0, 400.0), (600.0, 300.0), (600.0, 200.0)],
+        "point_at_tiles": lambda p, dx, dy: (p[0] + dx * 36.0, p[1] - dy * 36.0),
+        "screen_to_joystick": lambda o, p: (0.0, -75.0),
+        "map_position": lambda: {"col": None, "row": None, "map_size": None},
+        "map_center_point": lambda: (640.0, 360.0),
+        "find_ball": lambda: None,
+        "ball_kick_point": lambda: None,
+        "is_in_bush": lambda p: False,
+        "nearest_bush": lambda p: (None, None),
+        "find_bushes": lambda *a, **k: [],
+        "find_closest_box": lambda *a, **k: (None, None),
+        "power_cube_to_collect": lambda *a, **k: None,
+        "teammate_indicator_point": lambda: None,
+        "find_teammate_indicators": lambda: [],
+        "is_in_brawlball_goal": lambda *a, **k: None,
+        "tiles_between": lambda a, b: math.hypot(a[0] - b[0], a[1] - b[1]) / 60.0,
+        "world_point": lambda p: p,
+        "screen_point": lambda p: p,
+        "future_position": lambda *a, **k: (0.0, 0.0),
+        "can_escape_auto_aim": lambda *a, **k: True,
+        "calculate_intercept_point": lambda *a, **k: (0.0, 0.0),
+        "compute_enemy_movement": lambda *a, **k: (0.0, 0.0),
+        "constrain_enemy_prediction": lambda *a, **k: (0.0, 0.0),
+        "is_there_enemy_spawnable": lambda *a, **k: False,
+        "find_closest_enemy_spawnable": lambda *a, **k: (None, None),
+        "is_enemy_spawnable": lambda *a, **k: False,
+        "save_screenshot": lambda *a, **k: None,
+        "find_power_cubes": lambda *a, **k: [],
+        "find_boxes": lambda *a, **k: [],
+        "escape_poison_gas": lambda *a, **k: None,
+        "poison_gas_info": lambda *a, **k: {},
+        "predict_attack_launch": lambda *a, **k: (0.0, 0.0),
+        "get_hittable_aim_point": lambda *a, **k: (0.0, 0.0),
+    })
+
+    if scenario == "ball_free":
+        ctx["find_ball"] = lambda: (700.0, 250.0)
+        ctx["enemy_data"] = [[900.0, 200.0, 980.0, 280.0]]
+    elif scenario == "ball_free_no_enemy":
+        ctx["find_ball"] = lambda: (700.0, 250.0)
+    elif scenario == "ball_carried_by_mate":
+        ctx["find_ball"] = lambda: (760.0, 330.0)
+        ctx["teammate_data"] = [[700.0, 280.0, 780.0, 360.0]]
+    elif scenario == "ball_carried_by_enemy":
+        ctx["find_ball"] = lambda: (700.0, 250.0)
+        ctx["enemy_data"] = [[660.0, 210.0, 740.0, 290.0]]
+    elif scenario == "enemy_close":
+        ctx["enemy_data"] = [[620.0, 300.0, 700.0, 380.0]]
+    elif scenario == "enemy_with_ally_on_line":
+        ctx["enemy_data"] = [[900.0, 400.0, 980.0, 480.0]]
+        ctx["teammate_data"] = [[740.0, 420.0, 820.0, 500.0]]
+    elif scenario == "holding_ball":
+        ctx["ball_kick_point"] = lambda: (640.0, 120.0)
+        ctx["find_ball"] = lambda: (660.0, 420.0)
+    elif scenario == "map_known":
+        ctx["map_position"] = lambda: {"col": 9, "row": 12, "map_size": [21, 33]}
+    elif scenario == "map_raises":
+        def boom():
+            raise RuntimeError("no map")
+        ctx["map_position"] = boom
+    elif scenario == "last_man":
+        ctx["teammate_data"] = [[600.0, 150.0, 680.0, 230.0], [640.0, 120.0, 720.0, 200.0]]
+        ctx["find_ball"] = lambda: (640.0, 200.0)
+    elif scenario == "no_enemies_no_ball":
+        pass
+    elif scenario == "unknown_brawler":
+        ctx["brawler"] = "nosuchbrawler"
+        ctx["current_brawler"] = "nosuchbrawler"
+        ctx["brawlers_info"] = {}
+    elif scenario == "engine_returns_none":
+        # A helper that answers None must never become the movement.
+        ctx["move_towards"] = lambda *a, **k: None
+        ctx["screen_to_joystick"] = lambda *a, **k: None
+        ctx["find_ball"] = lambda: (700.0, 250.0)
+    elif scenario == "screen_to_joystick_none":
+        ctx["move_towards"] = lambda *a, **k: (0.0, 0.0)
+        ctx["screen_to_joystick"] = lambda *a, **k: None
+        ctx["find_ball"] = lambda: (900.0, 120.0)
+    elif scenario == "ball_far_and_none_helpers":
+        ctx["move_towards"] = lambda *a, **k: None
+        ctx["screen_to_joystick"] = lambda *a, **k: None
+        ctx["find_ball"] = lambda: (1200.0, 40.0)
+        ctx["enemy_data"] = [[1180.0, 20.0, 1260.0, 100.0]]
+    elif scenario == "towards_zero":
+        # move_towards may answer (0, 0) while the goal is still far away.
+        # Accepting that as "arrived" is what froze the bot in the logs.
+        ctx["move_towards"] = lambda *a, **k: (0.0, 0.0)
+        ctx["find_ball"] = lambda: (900.0, 120.0)
+    elif scenario == "walls_everywhere":
+        ctx["is_path_blocked"] = lambda *a, **k: True
+        ctx["move_towards"] = lambda *a, **k: (0.0, 0.0)
+        ctx["find_ball"] = lambda: (700.0, 250.0)
+    elif scenario == "nothing_visible":
+        for name in ("find_ball", "ball_kick_point", "map_center_point", "map_position"):
+            ctx[name] = lambda: None
+
+    return ctx, calls
+
+
+SCENARIOS = [
+    "ball_free",
+    "ball_free_no_enemy",
+    "ball_carried_by_mate",
+    "ball_carried_by_enemy",
+    "enemy_close",
+    "enemy_with_ally_on_line",
+    "holding_ball",
+    "map_known",
+    "map_raises",
+    "last_man",
+    "no_enemies_no_ball",
+    "unknown_brawler",
+    "towards_zero",
+    "engine_returns_none",
+    "screen_to_joystick_none",
+    "ball_far_and_none_helpers",
+    "walls_everywhere",
+    "nothing_visible",
+]
+
+
+def main():
+    here = os.path.dirname(os.path.abspath(__file__))
+    path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, "ball_hawk.pyla")
+    with open(path, encoding="utf-8") as fh:
+        fh.readline()  # metadata header
+        body = fh.read()
+    code = compile(body, "<ball_hawk>", "exec")
+
+    failures = 0
+    print("playstyle: %s" % path)
+    print("%-24s %8s %10s %10s  %s" % ("scenario", "frames", "still", "invalid", "result"))
+    for scenario in SCENARIOS:
+        still = invalid = frames = 0
+        errors = []
+        persistent = {}
+        for _ in range(8):
+            ctx, calls = base_context(scenario)
+            ctx["persistent_data"] = persistent
+            g = dict(SAFE_GLOBALS)
+            g.update(ctx)
+            g["__builtins__"] = {}
+            frames += 1
+            try:
+                exec(code, g)
+            except Exception:
+                errors.append(traceback.format_exc().strip().splitlines()[-1])
+                invalid += 1
+                continue
+            mv = g.get("movement")
+            ok = (
+                isinstance(mv, (tuple, list))
+                and len(mv) == 2
+                and all(isinstance(v, (int, float)) for v in mv)
+                and abs(mv[0]) <= MAX_JOY + 0.5
+                and abs(mv[1]) <= MAX_JOY + 0.5
+            )
+            if not ok:
+                invalid += 1
+                errors.append("movement=%r" % (mv,))
+            elif abs(mv[0]) < 1.0 and abs(mv[1]) < 1.0:
+                still += 1
+        if errors:
+            failures += 1
+            tail = errors[0]
+        else:
+            tail = "OK"
+        print("%-24s %8d %10d %10d  %s" % (scenario, frames, still, invalid, tail))
+
+    print()
+    if failures:
+        print("FALLOS: %d escenario(s)" % failures)
+        return 1
+    print("todos los escenarios devuelven un movimiento valido")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
