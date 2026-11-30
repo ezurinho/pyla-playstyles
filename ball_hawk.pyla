@@ -1,4 +1,4 @@
-{"name": "BALL HAWK v2.15", "description": "Native Brawl Ball for Pyla 1.1: possession beats a trade (takes a ball at its feet even with an enemy close), solo defence when no teammate is detected, effective-range shooting so it stops whiffing at the exact edge, plus ally-aware fire, pass leading, AFK fail-safe, projectile-aware aim, goal-mouth dash and kickoff race.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
+{"name": "BALL HAWK v2.16", "description": "Native Brawl Ball for Pyla 1.1: map-free edge guard and scoring dash (map_position is unknown most of the match, which silently disabled both), plus possession-first, solo defence, effective-range shooting, ally-aware fire, pass leading, AFK fail-safe and kickoff race.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
 
 # ======================================================================
 #  BALL HAWK - BRAWL BALL  (Pyla 1.1 native API: every distance in TILES)
@@ -431,9 +431,7 @@ def in_own_goal():
 def ball_is_ours(ball_pt, dist_tiles):
     """Your half: real map when known, otherwise the lower half of the screen."""
     try:
-        mp = map_position()
-        row = mp.get("row")
-        size = mp.get("map_size")
+        _bc, row, size = map_info()
         if row is not None and size and size[1]:
             delta = dist_tiles
             if ball_pt[1] < player_pos[1]:
@@ -530,29 +528,48 @@ def safe_spot(point, pull_tiles=1.5):
     return point
 
 
-def edge_guard():
-    """Stay off the side edges: a brawler pinned against the arena border
-    cannot dodge and loses the ball there. None when the middle is fine."""
+def map_info():
+    """map_position() is a dict in this build, but the engine records it as
+    [col, row] in the match log and both are None for most of a match. Never
+    assume a shape or a value: normalise it here."""
     try:
         mp = map_position()
-        col = mp.get("col")
-        size = mp.get("map_size")
     except:
-        return None
-    if col is None or not size or not size[0]:
-        return None
-    margin = 2.0
-    dx = 0.0
-    if col < margin:
-        dx = margin - col
-    elif col > size[0] - margin:
-        dx = (size[0] - margin) - col
-    if dx == 0.0:
+        return (None, None, None)
+    if isinstance(mp, dict):
+        return (mp.get("col"), mp.get("row"), mp.get("map_size"))
+    try:
+        return (mp[0], mp[1], None)
+    except:
+        return (None, None, None)
+
+
+def edge_guard():
+    """Stay off the side edges: a brawler pinned against the arena border
+    cannot dodge and loses the ball there. The map column is unknown for most
+    of a match, so the border is found by probing: the engine reports the
+    Brawl Ball border as a wall for is_path_blocked."""
+    col, row, size = map_info()
+    if col is not None and size and size[0]:
+        margin = 2.0
+        try:
+            if col < margin:
+                return walk(point_at_tiles(player_pos, margin - col, 0.0))
+            if col > size[0] - margin:
+                return walk(point_at_tiles(player_pos, (size[0] - margin) - col, 0.0))
+        except:
+            return None
         return None
     try:
-        return walk(point_at_tiles(player_pos, dx, 0.0))
+        left = is_path_blocked(player_data, (-MAX_JOY, 0.0), walls, 2.0)
+        right = is_path_blocked(player_data, (MAX_JOY, 0.0), walls, 2.0)
     except:
         return None
+    if left and not right:
+        return walk(point_at_tiles(player_pos, 2.5, 0.0))
+    if right and not left:
+        return walk(point_at_tiles(player_pos, -2.5, 0.0))
+    return None
 
 
 def defend_spot(ball_pt):
@@ -810,8 +827,7 @@ def guard_half():
     """The last man covers the counter: never crosses the halfway line, and
     waits inside the closest bush when there is one."""
     try:
-        mp = map_position()
-        row, size = mp.get("row"), mp.get("map_size")
+        _gc, row, size = map_info()
         if row is not None and size and size[1]:
             line = size[1] * 0.55
             if row < line:
@@ -1278,14 +1294,23 @@ else:
 if ball_in_hand and not own_goal and _super_ready and _super_type == "charge":
     if now - persistent_data["bb_last_super"] >= SUPER_COOLDOWN:
         if enemy_dist is None or enemy_dist > 1.0:
-            _size = None
             _col = None
+            _size = None
+            _row = None
             try:
-                _mp = map_position()
-                _row, _size, _col = _mp.get("row"), _mp.get("map_size"), _mp.get("col")
-                _pushing = _row is not None and _size and _size[1] and _row < _size[1] * 0.60
+                _col, _row, _size = map_info()
             except:
-                _pushing = False
+                pass
+            # The dash only needs a clear lane ahead. Gating it on the map row
+            # silently disabled it: the match logs show col/row are None for
+            # most of a Brawl Ball match.
+            try:
+                _clear_ahead = not is_path_blocked(
+                    player_data, (0.0, -MAX_JOY), walls, 4.0)
+            except:
+                _clear_ahead = False
+            _pushing = _clear_ahead and (
+                _row is None or not _size or _row < _size[1] * 0.60)
             if _pushing:
                 # Aim the dash at the MOUTH of the goal, not straight up: a
                 # Bull dash into the post is a wasted super and a lost ball.
