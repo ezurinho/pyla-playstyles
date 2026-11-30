@@ -1,4 +1,4 @@
-{"name": "BALL HAWK v2.13", "description": "Native Brawl Ball for Pyla 1.1: real projectile speed and radius in the intercept math, faster strafe, carrier advances instead of dancing, plus short-range auto-aim, goal-mouth dash, unit auto-detection, ball-first priority, kickoff race, ball interception and last man goal cover.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
+{"name": "BALL HAWK v2.14", "description": "Native Brawl Ball for Pyla 1.1: ally-aware firing (never wastes a shot into a teammate's back), passes that lead a running teammate, a fail-safe objective path so the bot never stands without a decision, plus projectile-aware aim, short-range auto-aim, goal-mouth dash, unit auto-detection, kickoff race and last man goal cover.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
 
 # ======================================================================
 #  BALL HAWK - BRAWL BALL  (Pyla 1.1 native API: every distance in TILES)
@@ -651,6 +651,67 @@ def line_clear(target, check_walls=True):
     return True
 
 
+def mate_lead(tm_pos):
+    """Lead a running teammate: the ball needs time to arrive, so aim where he
+    will be, not where he is standing now."""
+    hist = [(t, p) for (t, p) in (persistent_data.get("bb_mate_hist") or []) if now - t <= 0.5]
+    if len(hist) < 2:
+        return tm_pos
+    t0, p0 = hist[0]
+    t1, p1 = hist[-1]
+    dt = t1 - t0
+    if dt < 0.05:
+        return tm_pos
+    vx = (p1[0] - p0[0]) / dt
+    vy = (p1[1] - p0[1]) / dt
+    if math.hypot(vx, vy) < 40.0:
+        return tm_pos
+    eta = min(0.30, dist(player_pos, tm_pos) / 10.0)
+    dx = vx * eta
+    dy = vy * eta
+    d = math.hypot(dx, dy)
+    if d > 90.0:
+        dx *= 90.0 / d
+        dy *= 90.0 / d
+    return (tm_pos[0] + dx, tm_pos[1] + dy)
+
+
+def ally_blocks(target):
+    """Allies stop your projectiles. Firing into a teammate's back is a wasted
+    shot and a teammate left standing in the open."""
+    dx = target[0] - player_pos[0]
+    dy = target[1] - player_pos[1]
+    total2 = dx * dx + dy * dy
+    if total2 < 1.0:
+        return False
+    tol = tile_px() * 0.55
+    for _m in teammate_data:
+        try:
+            mp = get_entity_pos(_m)
+        except:
+            continue
+        t = ((mp[0] - player_pos[0]) * dx + (mp[1] - player_pos[1]) * dy) / total2
+        if t <= 0.08 or t >= 0.92:
+            continue
+        px = player_pos[0] + dx * t
+        py = player_pos[1] + dy * t
+        if math.hypot(mp[0] - px, mp[1] - py) <= tol:
+            return True
+    return False
+
+
+def safe_objective():
+    """AFK safety net: one playstyle exception costs the whole frame, and a
+    frame without a movement is a bot standing still in a match."""
+    try:
+        return objective_movement()
+    except:
+        try:
+            return walk(ahead(5.0))
+        except:
+            return (0.0, -MAX_JOY)
+
+
 def pass_target(max_tiles=PASS_TILES):
     """Teammate ahead with a clear line: where to pass."""
     best = None
@@ -672,6 +733,7 @@ def pass_target(max_tiles=PASS_TILES):
             best_d = d
     if best is None:
         return None
+    best = mate_lead(best)
     # Into the space ahead of him, not at his feet.
     try:
         return point_at_tiles(best, 0.0, -1.5)
@@ -977,6 +1039,20 @@ _seen_ball = read_ball()
 if _seen_ball is not None:
     ball_sample(_seen_ball)
 
+# Track the closest teammate too: a pass to a running ally has to lead him.
+try:
+    _tm_now, _tm_gap = find_closest_teammate(teammate_data, player_pos, walls)
+except:
+    _tm_now, _tm_gap = (None, None)
+if _tm_now is not None:
+    _mh = persistent_data.get("bb_mate_hist") or []
+    _mh = [(t, p) for (t, p) in _mh if now - t <= 0.5]
+    if _mh and abs(_mh[-1][0] - now) < 1e-6:
+        _mh[-1] = (now, _tm_now)
+    else:
+        _mh.append((now, _tm_now))
+    persistent_data["bb_mate_hist"] = _mh[-6:]
+
 # A hold-attack brawler that just picked up the ball must drop the charge:
 # while time_since_holding_attack is set, the kick block is skipped and the
 # ball stays in hand until the hold expires.
@@ -1072,7 +1148,7 @@ else:
                     persistent_data["bb_last_super"] = now
 
         # --- attack and gadget ---
-        if in_range and hittable and not ball_in_hand:
+        if in_range and hittable and not ball_in_hand and not ally_blocks(enemy_coords):
             if _gadget_ready and persistent_data["time_since_holding_attack"] is None:
                 if now - persistent_data["bb_last_gadget"] >= GADGET_COOLDOWN and not target_spawnable:
                     persistent_data["bb_last_gadget"] = now
@@ -1144,7 +1220,7 @@ else:
 
         if not chase or _ball_first:
             # Out of range and without the ball: do not cross the map to kill.
-            movement = objective_movement()
+            movement = safe_objective()
         elif threats >= 2 and not mate_near and enemy_dist < attack_range * 0.55 and not holding_ball:
             flee = retreat_vector()
             movement = flee if flee != (0.0, 0.0) else random_free()
@@ -1163,7 +1239,7 @@ else:
 
     else:
         # ---------- NO COMBAT TARGET ----------
-        movement = objective_movement()
+        movement = safe_objective()
 
 # ---------- KICK ----------
 # With the ball in hand, attack() = kick. It happens once per frame, with a
