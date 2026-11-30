@@ -1,4 +1,4 @@
-{"name": "BALL HAWK v2.10", "description": "Native Brawl Ball for Pyla 1.1: kickoff race (a ball at rest is everyone's ball, no 7-tile cap and no keeper camping), ball interception on rolling balls, scoring super while carrying, real pickup that walks into the ball, wall-checked shots, 1-1-1 lane split, peel, progress watchdog and last man goal cover.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
+{"name": "BALL HAWK v2.11", "description": "Native Brawl Ball for Pyla 1.1: unit auto-detection (tiles or pixels), ball-first priority over distant fights, fixed missing free_ball crash that killed every objective frame, kickoff race, ball interception, scoring super while carrying, wall-checked shots, 1-1-1 lanes and last man goal cover.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
 
 # ======================================================================
 #  BALL HAWK - BRAWL BALL  (Pyla 1.1 native API: every distance in TILES)
@@ -72,6 +72,28 @@ if not safe_range or safe_range < 0:
     safe_range = attack_range * 0.6
 if not super_range or super_range <= 0:
     super_range = attack_range
+
+# ---------- UNITS ----------
+# 1.1 documents ranges and distances in tiles, but older builds returned
+# pixels on both sides. No brawler reaches 40 tiles and none is under 100 px,
+# so the range itself says which build is running. Everything below is tiles.
+UNIT = 1.0
+if attack_range > 40.0:
+    UNIT = 1.0 / 60.0
+    safe_range *= UNIT
+    attack_range *= UNIT
+    super_range *= UNIT
+
+# Saved before the rename below so dist() can never call itself.
+_ground = tiles_between
+
+
+def dist(a, b):
+    """Ground distance in tiles, whatever unit this build reports."""
+    try:
+        return _ground(a, b) * UNIT
+    except:
+        return math.hypot(a[0] - b[0], a[1] - b[1]) * UNIT
 
 player_pos = get_entity_pos(player_data)
 movement = (0.0, 0.0)
@@ -179,7 +201,7 @@ def walk(goal):
     # with a GROUND-correct direction: a raw screen delta is up to ~6 degrees
     # off (vertical distances are shorter on screen).
     try:
-        far = tiles_between(player_pos, goal) > 2.0
+        far = dist(player_pos, goal) > 2.0
     except:
         far = math.hypot(goal[0] - player_pos[0], goal[1] - player_pos[1]) > 120.0
     if not far:
@@ -219,7 +241,7 @@ def walk_tiles(goal):
         total = 0.0
         for i in range(1, len(path)):
             try:
-                total += tiles_between(path[i - 1], path[i])
+                total += dist(path[i - 1], path[i])
             except:
                 total = None
                 break
@@ -267,7 +289,7 @@ def retreat_vector():
     for e in enemy_data:
         try:
             ep = get_entity_pos(e)
-            d = tiles_between(ep, player_pos)
+            d = dist(ep, player_pos)
         except:
             continue
         if d <= 0.05 or d > reach:
@@ -290,10 +312,14 @@ def retreat_vector():
     return first_free([flee], away_from(player_pos[0], player_pos[1] - 1.0))
 
 # ---------- SHOOTING ----------
-def fire_at(coords, dist):
+def fire_at(coords, gap):
     """Auto-aim only if the enemy CANNOT dodge it; otherwise shoot the intercept.
     get_hittable_aim_point covers an enemy half hidden behind a corner."""
     if not AIMBOT or is_melee:
+        attack()
+        return
+    # Point blank: the game's auto-aim snaps harder than any prediction.
+    if gap is not None and gap <= 3.0:
         attack()
         return
     try:
@@ -357,6 +383,24 @@ def read_kick_point():
         return None
 
 
+def free_ball(ball_pt):
+    """True when nobody is carrying it: no brawler within 1.6 tiles. A carried
+    ball sits 0.8 tile in front of its carrier, so 1.6 is decisive."""
+    for _e in enemy_data:
+        try:
+            if dist(get_entity_pos(_e), ball_pt) < 1.6:
+                return False
+        except:
+            continue
+    for _m in teammate_data:
+        try:
+            if dist(get_entity_pos(_m), ball_pt) < 1.6:
+                return False
+        except:
+            continue
+    return True
+
+
 def in_own_goal():
     try:
         return is_in_brawlball_goal(player_pos, processing_time) == "player"
@@ -386,7 +430,7 @@ def carrier(ball_pt):
     best = 1.6
     for e in enemy_data:
         try:
-            d = tiles_between(get_entity_pos(e), ball_pt)
+            d = dist(get_entity_pos(e), ball_pt)
         except:
             continue
         if d < best:
@@ -394,7 +438,7 @@ def carrier(ball_pt):
             best = d
     for m in teammate_data:
         try:
-            d = tiles_between(get_entity_pos(m), ball_pt)
+            d = dist(get_entity_pos(m), ball_pt)
         except:
             continue
         if d < best:
@@ -444,7 +488,7 @@ def lane_push():
     ball_pt = read_ball()
     if ball_pt is not None:
         try:
-            gap = tiles_between(player_pos, (ball_pt[0], player_pos[1]))
+            gap = dist(player_pos, (ball_pt[0], player_pos[1]))
         except:
             gap = 0.0
         if gap > 1.0:
@@ -531,7 +575,7 @@ def approach_side(ball_pt):
     if enemy_coords is None:
         return ball_pt
     try:
-        gap = tiles_between(player_pos, ball_pt)
+        gap = dist(player_pos, ball_pt)
     except:
         gap = 99.0
     if gap <= 3.0:
@@ -578,7 +622,7 @@ def line_clear(target, check_walls=True):
             return False
     if check_walls:
         try:
-            straight = tiles_between(player_pos, target)
+            straight = dist(player_pos, target)
             walked = walk_tiles(target)
             if walked is not None and walked > straight * 1.35 + 0.5:
                 return False
@@ -594,7 +638,7 @@ def pass_target(max_tiles=PASS_TILES):
     for tm in teammate_data:
         try:
             tm_pos = get_entity_pos(tm)
-            d = tiles_between(player_pos, tm_pos)
+            d = dist(player_pos, tm_pos)
         except:
             continue
         # ahead by at least one tile (up = smaller y); scaled to the current
@@ -623,7 +667,7 @@ def reset_pass_target():
     for tm in teammate_data:
         try:
             tm_pos = get_entity_pos(tm)
-            d = tiles_between(player_pos, tm_pos)
+            d = dist(player_pos, tm_pos)
         except:
             continue
         if tm_pos[1] < player_pos[1] + tile_px() * 0.9:
@@ -717,7 +761,7 @@ def objective_movement():
     if is_last_back():
         if ball_pt is not None and CHASE_BALL:
             try:
-                _d = tiles_between(player_pos, ball_pt)
+                _d = dist(player_pos, ball_pt)
             except:
                 _d = 99.0
             # The keeper covers the goal, except on a dead ball near the middle:
@@ -732,14 +776,14 @@ def objective_movement():
         # A teammate carries: give him a passing option instead of crowding.
         if carrier(ball_pt) == "mate":
             try:
-                if tiles_between(player_pos, ball_pt) > 2.5:
+                if dist(player_pos, ball_pt) > 2.5:
                     return walk(receive_spot(ball_pt))
             except:
                 pass
 
     if ball_pt is not None and CHASE_BALL:
         try:
-            ball_dist = tiles_between(player_pos, ball_pt)
+            ball_dist = dist(player_pos, ball_pt)
         except:
             ball_dist = math.hypot(ball_pt[0] - player_pos[0], ball_pt[1] - player_pos[1]) / 60.0
         if ball_dist <= 0.8:
@@ -793,7 +837,7 @@ def ball_lead(ball_pt):
     if math.hypot(vx, vy) < 60.0:
         return ball_pt
     try:
-        gap = tiles_between(player_pos, ball_pt) * 60.0
+        gap = dist(player_pos, ball_pt) * 60.0
     except:
         gap = math.hypot(ball_pt[0] - player_pos[0], ball_pt[1] - player_pos[1])
     eta = min(0.45, gap / max(120.0, PLAYER_SPEED))
@@ -816,7 +860,7 @@ def contest_ball(ball_pt, ball_dist):
     rivals_closer = 0
     for e in enemy_data:
         try:
-            if tiles_between(get_entity_pos(e), ball_pt) < ball_dist:
+            if dist(get_entity_pos(e), ball_pt) < ball_dist:
                 rivals_closer += 1
         except:
             pass
@@ -887,8 +931,8 @@ if peel_tm is not None and enemy_coords is not None:
     for _e in (pool if pool else enemy_data):
         try:
             _ep = get_entity_pos(_e)
-            _d_me = tiles_between(_ep, player_pos)
-            _d_tm = tiles_between(_ep, peel_tm)
+            _d_me = dist(_ep, player_pos)
+            _d_tm = dist(_ep, peel_tm)
         except:
             continue
         if _d_me > attack_range or _d_tm >= peel_best_d:
@@ -1022,7 +1066,7 @@ else:
         threats = 0
         for e in enemy_data:
             try:
-                if tiles_between(get_entity_pos(e), player_pos) <= attack_range * OUTNUMBER_MULT:
+                if dist(get_entity_pos(e), player_pos) <= attack_range * OUTNUMBER_MULT:
                     threats += 1
             except:
                 pass
@@ -1060,10 +1104,24 @@ else:
 
         chase = (enemy_dist <= attack_range * 1.35) or holding_ball
 
-        if not chase:
+        # The ball outranks a distant enemy. Brawl Ball is won with the ball,
+        # and a fight at the edge of your range only loses the race to the
+        # middle: the bot used to spend the whole match walking at someone
+        # 10 tiles away while the ball sat free in the centre.
+        _free_now = _seen_ball is not None and free_ball(_seen_ball)
+        _ball_gap = 99.0
+        if _seen_ball is not None:
+            try:
+                _ball_gap = dist(player_pos, _seen_ball)
+            except:
+                _ball_gap = 99.0
+        _ball_first = (not holding_ball) and _free_now and _ball_gap <= 12.0 \
+            and enemy_dist > attack_range * 0.85
+
+        if not chase or _ball_first:
             # Out of range and without the ball: do not cross the map to kill.
             movement = objective_movement()
-        elif threats >= 2 and not mate_near and enemy_dist < attack_range:
+        elif threats >= 2 and not mate_near and enemy_dist < attack_range and not holding_ball:
             flee = retreat_vector()
             movement = flee if flee != (0.0, 0.0) else random_free()
         elif enemy_dist < panic:
@@ -1179,7 +1237,7 @@ else:
     if _anchor is None or now - persistent_data["bb_anchor_t"] >= 0.6:
         if _anchor is not None and movement != (0.0, 0.0):
             try:
-                _moved = tiles_between(_anchor, player_pos)
+                _moved = dist(_anchor, player_pos)
             except:
                 _moved = 99.0
             # Not stuck in a knife fight: there the sidestep is not the fix.
