@@ -225,7 +225,8 @@ def replay(path, code, info_by_brawler):
     persistent = {}
     frames = still = exceptions = 0
     chased = chased_total = 0
-    reasons = {"carrying": 0, "enemy_pressure": 0, "rival_closer": 0, "keeper": 0, "other": 0}
+    reasons = {"carrying": 0, "near_ball": 0, "enemy_pressure": 0, "rival_closer": 0,
+               "keeper": 0, "other": 0}
     samples = []
     shots = [0, 0, 0]  # attacks, supers, gadgets
     errs = []
@@ -312,7 +313,10 @@ def replay(path, code, info_by_brawler):
                 if other in enemies and d_other < gap:
                     rival_closer = True
             if near:
-                reasons["carrying"] += 1
+                # Someone else is on the ball: not our carry. Labelling this
+                # "carrying" inflated the bucket and hid the frames that were
+                # really undecided.
+                reasons["near_ball"] += 1
                 continue
             if gap <= 3.0:
                 continue
