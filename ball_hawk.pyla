@@ -1,4 +1,4 @@
-{"name": "BALL HAWK v2.23", "description": "Native Brawl Ball for Pyla 1.1: the last-command fail-safe now survives the whole frame (an early reset was wiping it), goal probes cached per frame, dribbles instead of kicking the ball away every second, possession fallback, engine tile size, movement validated before it leaves the frame, sidestep off a blocking teammate and map-free edge guard.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
+{"name": "BALL HAWK v2.24", "description": "Native Brawl Ball for Pyla 1.1: keeper recovers a dead ball on its own half, last-command fail-safe survives the whole frame, goal probes cached per frame, dribbles instead of kicking the ball away every second, possession fallback, movement validated before it leaves the frame, sidestep off a blocking teammate and map-free edge guard.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
 
 # ======================================================================
 #  BALL HAWK - BRAWL BALL  (Pyla 1.1 native API: every distance in TILES)
@@ -1047,8 +1047,15 @@ def objective_movement():
                 _d = 99.0
             # The keeper covers the goal, except on a dead ball near the middle:
             # kickoffs and rebounds are won by whoever gets there first, and
-            # that includes the last man. At 8+ tiles he stays home.
-            if _d <= 3.0 or (ball_speed() < 40.0 and _d <= 8.0):
+            # that includes the last man.
+            _dead = ball_speed() < 40.0
+            if _d <= 3.0 or (_dead and _d <= 8.0):
+                return walk(approach_side(ball_pt))
+            # Nobody on the enemy side, or a dead ball sitting on your own
+            # half: a keeper alone at home is a wasted player and that ball is
+            # free possession. The replay of 45k real frames showed the keeper
+            # was the second biggest block of non-chasing frames.
+            if _dead and _d <= 14.0 and (not enemy_data or ball_is_ours(ball_pt, _d)):
                 return walk(approach_side(ball_pt))
             return walk(goal_cover_point(ball_pt))
         return guard_half()
