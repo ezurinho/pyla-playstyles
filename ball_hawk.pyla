@@ -1,4 +1,4 @@
-{"name": "BALL HAWK v2.20", "description": "Native Brawl Ball for Pyla 1.1: removed isinstance from map_info (the engine runs playstyles with empty __builtins__, so every call raised NameError and the frame was lost, which is why the logs showed 71% frozen frames), fail-safe last-command, sidestep off a blocking teammate, keeper that slides with the ball, map-free edge guard and scoring dash.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
+{"name": "BALL HAWK v2.21", "description": "Native Brawl Ball for Pyla 1.1: movement is validated before it leaves the frame (a None answer makes the engine release the joystick, which is the 71% of frozen frames in the match logs), walk() never passes a None direction through, removed isinstance (no builtins in the playstyle sandbox), sidestep off a blocking teammate, keeper that slides with the ball, map-free edge guard and scoring dash.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
 
 # ======================================================================
 #  BALL HAWK - BRAWL BALL  (Pyla 1.1 native API: every distance in TILES)
@@ -233,10 +233,12 @@ def walk(goal):
             pass
         try:
             mv = screen_to_joystick(player_pos, goal)
-            _planned.append(mv)
-            return mv
+            if mv is not None:
+                _planned.append(mv)
+                return mv
         except:
-            return m
+            pass
+        return m
     # Arrived -> stand. If a build answers None while still far away, nudge
     # with a GROUND-correct direction: a raw screen delta is up to ~6 degrees
     # off (vertical distances are shorter on screen).
@@ -248,10 +250,12 @@ def walk(goal):
         return (0.0, 0.0)
     try:
         mv = screen_to_joystick(player_pos, goal)
-        _planned.append(mv)
-        return mv
+        if mv is not None:
+            _planned.append(mv)
+            return mv
     except:
-        return (0.0, 0.0)
+        pass
+    return (0.0, 0.0)
 
 
 # Path lengths are stable inside one frame: plan each target once instead of
@@ -1520,6 +1524,22 @@ else:
         persistent_data["bb_anchor_t"] = now
 
 # ---------- FINAL SAFETY ----------
+# The engine only moves when it receives two numbers: anything else (None, a
+# bare number, a bad tuple) makes it release the joystick and the frame is lost.
+# A lost frame is a frozen brawler, so the contract is enforced here, once.
+_mv_ok = False
+try:
+    if movement is not None and len(movement) == 2:
+        _x = float(movement[0])
+        _y = float(movement[1])
+        _mv_ok = True
+        movement = (_x, _y)
+except:
+    _mv_ok = False
+if not _mv_ok:
+    movement = persistent_data.get("bb_last_cmd")
+    if movement is None:
+        movement = (0.0, 0.0)
 if movement is None:
     movement = (0.0, 0.0)
 # Remember the last good command: the next frame starts from it, so a mid-frame
