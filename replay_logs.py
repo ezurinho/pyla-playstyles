@@ -43,7 +43,7 @@ def segment_hits_wall(p1, p2, wall, steps=14):
     return False
 
 
-def build_ctx(frame, persistent):
+def build_ctx(frame, persistent, shots):
     det = frame.get("det") or {}
     player = (det.get("player") or [None])[0]
     if not player:
@@ -136,7 +136,7 @@ def build_ctx(frame, persistent):
             float(info.get("super_range") or 500.0) / 60.0,
         ],
         "is_there_enemy": lambda e: bool(e),
-        "attack": lambda *a, **k: None,
+        "attack": lambda *a, **k: shots.__setitem__(0, shots[0] + 1),
         "use_super": lambda *a, **k: None,
         "use_gadget": lambda *a, **k: None,
         "use_hypercharge": lambda *a, **k: None,
@@ -205,6 +205,7 @@ def replay(path, code, info_by_brawler):
     chased = chased_total = 0
     reasons = {"carrying": 0, "enemy_pressure": 0, "rival_closer": 0, "keeper": 0, "other": 0}
     samples = []
+    shots = [0]
     errs = []
     with gzip.open(path, "rt", encoding="utf-8", errors="ignore") as fh:
         for line in fh:
@@ -217,7 +218,7 @@ def replay(path, code, info_by_brawler):
             brawler = o.get("_brawler") or brawler
             o["_brawler"] = brawler
             o["_brawler_info"] = info_by_brawler.get(brawler) or {}
-            built = build_ctx(o, persistent)
+            built = build_ctx(o, persistent, shots)
             if built is None:
                 continue
             ctx, player_pos, ball, enemies, mates = built
@@ -299,6 +300,7 @@ def replay(path, code, info_by_brawler):
         "chased_total": chased_total,
         "reasons": reasons,
         "samples": samples,
+        "shots": shots[0],
         "errs": errs,
     }
 
@@ -333,7 +335,7 @@ def main(argv):
         return 1
 
     print("%-34s %7s %8s %8s %10s" % ("log", "frames", "quieto", "exc", "va al balon"))
-    total = {"frames": 0, "still": 0, "exceptions": 0, "chased": 0, "chased_total": 0}
+    total = {"frames": 0, "still": 0, "exceptions": 0, "chased": 0, "chased_total": 0, "shots": 0}
     total_reasons = {}
     all_errs = []
     for path in files:
@@ -350,10 +352,11 @@ def main(argv):
             100.0 * r["still"] / max(1, r["frames"]), r["exceptions"], chase))
 
     print()
-    print("total: %d frames | quieto %.1f%% | excepciones %d | va al balon libre %.0f%% (%d casos)" % (
+    print("total: %d frames | quieto %.1f%% | excepciones %d | va al balon libre %.0f%% (%d casos) | disparos %d" % (
         total["frames"], 100.0 * total["still"] / max(1, total["frames"]),
         total["exceptions"],
-        100.0 * total["chased"] / max(1, total["chased_total"]), total["chased_total"]))
+        100.0 * total["chased"] / max(1, total["chased_total"]), total["chased_total"],
+        total["shots"]))
     print("  con balon libre lejos (>3 tiles), que estaba haciendo:")
     for k in sorted(total_reasons, key=lambda x: -total_reasons[x]):
         print("    %-16s %7d" % (k, total_reasons[k]))
