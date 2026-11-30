@@ -169,6 +169,11 @@ def base_context(scenario):
         ctx["enemy_data"] = [[660.0, 210.0, 740.0, 290.0]]
     elif scenario == "enemy_close":
         ctx["enemy_data"] = [[620.0, 300.0, 700.0, 380.0]]
+    elif scenario == "enemy_behind_wall":
+        # A wall sits exactly on the line to the enemy: firing is burning a
+        # reload into terrain. It must not fire.
+        ctx["enemy_data"] = [[900.0, 400.0, 980.0, 480.0]]
+        ctx["walls"] = [[690.0, 390.0, 790.0, 490.0]]
     elif scenario == "enemy_with_ally_on_line":
         # Enemy straight to the right at the same height, ally exactly on the
         # line between you and him: firing is a wasted shot, so it must not
@@ -250,6 +255,7 @@ SCENARIOS = [
     "ball_carried_by_enemy",
     "enemy_close",
     "enemy_with_ally_on_line",
+    "enemy_behind_wall",
     "holding_ball",
     "map_known",
     "map_raises",
