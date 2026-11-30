@@ -1,4 +1,4 @@
-{"name": "BALL HAWK v2.8", "description": "Native Brawl Ball for Pyla 1.1: real ball pickup (walks into the ball, never stops beside it), wall-checked shots from the current position, peel (defends a dived teammate), stuck-progress watchdog, passing game (into space, reset pass, 2s rule), last man covers the goal from a bush, ground-correct movement, lane discipline, edge guard and defensive spots outside the own cage.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
+{"name": "BALL HAWK v2.9", "description": "Native Brawl Ball for Pyla 1.1: ball interception (chases where the rolling ball will be), scoring super while carrying (charge types), real pickup that walks into the ball, wall-checked shots from the current position, 1-1-1 lane split, peel, stuck-progress watchdog, passing game, last man goal cover and defensive spots outside the own cage.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
 
 # ======================================================================
 #  BALL HAWK - BRAWL BALL  (Pyla 1.1 native API: every distance in TILES)
@@ -61,6 +61,7 @@ try:
 except:
     DEFEND_TILES = 3.0
 
+_super_type = info.get("super_type", "damage")
 must_hold = must_brawler_hold_attack(_name, brawlers_info)
 safe_range, attack_range, super_range = get_brawler_range(_name)
 
@@ -430,8 +431,11 @@ def lane_push():
     if tm is not None and tm_dist is not None and tm_dist < 10.0:
         if tm_dist < FOLLOW_TILES * 0.8:
             return strafe(tm[0], tm[1])
+        # 1-1-1 lanes: give the passing option from the OTHER side of his
+        # lane instead of parking behind him and stacking the same column.
         try:
-            target = point_at_tiles(tm, 0.0, -FOLLOW_TILES)
+            side = 2.5 if tm[0] <= player_pos[0] else -2.5
+            target = point_at_tiles(tm, side, -FOLLOW_TILES)
         except:
             target = (tm[0], tm[1] - FOLLOW_TILES * 60.0)
         return walk(target)
@@ -743,6 +747,40 @@ def objective_movement():
     return lane_push()
 
 
+def ball_lead(ball_pt):
+    """Where to run for the ball: a rolling ball moves most of a tile per
+    frame, and chasing the point it was at is how a free ball is lost. Keep a
+    short history and lead the chase by the time you need to get there."""
+    hist = persistent_data.get("bb_ball_hist") or []
+    hist = [(t, p) for (t, p) in hist if now - t <= 0.6]
+    hist.append((now, ball_pt))
+    persistent_data["bb_ball_hist"] = hist[-6:]
+    if len(hist) < 2:
+        return ball_pt
+    t0, p0 = hist[0]
+    t1, p1 = hist[-1]
+    dt = t1 - t0
+    if dt < 0.05:
+        return ball_pt
+    vx = (p1[0] - p0[0]) / dt
+    vy = (p1[1] - p0[1]) / dt
+    if math.hypot(vx, vy) < 60.0:
+        return ball_pt
+    try:
+        gap = tiles_between(player_pos, ball_pt) * 60.0
+    except:
+        gap = math.hypot(ball_pt[0] - player_pos[0], ball_pt[1] - player_pos[1])
+    eta = min(0.45, gap / max(120.0, PLAYER_SPEED))
+    dx = vx * eta
+    dy = vy * eta
+    d = math.hypot(dx, dy)
+    cap = 3.0 * 60.0
+    if d > cap:
+        dx *= cap / d
+        dy *= cap / d
+    return (ball_pt[0] + dx, ball_pt[1] + dy)
+
+
 def contest_ball(ball_pt, ball_dist):
     """Go for the ball only if the race is winnable, measured by the distance
     you have to WALK (around walls), not the straight line."""
@@ -770,12 +808,15 @@ def contest_ball(ball_pt, ball_dist):
             return walk(defend_spot(ball_pt))
         return lane_push()
 
+    # Chase the point the ball is going to, not the one it left behind.
+    lead_pt = ball_lead(ball_pt)
+
     # Body touch: at this distance no enemy wins the race, count them anyway.
     if ball_dist <= 2.0 and (real is None or real <= 4.0):
-        return walk(approach_side(ball_pt))
+        return walk(approach_side(lead_pt))
 
     if real <= CHASE_TILES and rivals_closer <= 1:
-        return walk(approach_side(ball_pt))
+        return walk(approach_side(lead_pt))
 
     if ball_is_ours(ball_pt, ball_dist):
         # Do not chase it inside your own cage: stand between ball and goal.
@@ -1015,6 +1056,26 @@ if ball_in_hand:
 else:
     persistent_data["bb_hold_since"] = None
     hold_time = 0.0
+
+# ---------- SCORING SUPER ----------
+# Carrying the ball blocks the gadget, not the super. A charge super (Bull's
+# dash, Darryl's roll, El Primo's leap) moves you AND the ball several tiles:
+# past midfield that is the cheapest goal window the game gives you.
+if ball_in_hand and not own_goal and _super_ready and _super_type == "charge":
+    if now - persistent_data["bb_last_super"] >= SUPER_COOLDOWN:
+        if enemy_dist is None or enemy_dist > 1.5:
+            try:
+                _mp = map_position()
+                _row, _size = _mp.get("row"), _mp.get("map_size")
+                _pushing = _row is not None and _size and _size[1] and _row < _size[1] * 0.55
+            except:
+                _pushing = False
+            if _pushing:
+                try:
+                    use_super(x=0.0, y=-MAX_JOY, relative=True)
+                except:
+                    use_super()
+                persistent_data["bb_last_super"] = now
 
 if ball_in_hand and not own_goal and persistent_data["time_since_holding_attack"] is None:
     blocked_kick = not line_clear(kick_pt, False)
