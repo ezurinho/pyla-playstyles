@@ -1,4 +1,4 @@
-{"name": "BALL HAWK v2.12", "description": "Native Brawl Ball for Pyla 1.1, tuned for short-range shotgunners (Bull, Darryl): auto-aim under 6.5 tiles, scoring dash aimed at the goal mouth, no fleeing at max range, plus unit auto-detection, ball-first priority, kickoff race, ball interception and last man goal cover.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
+{"name": "BALL HAWK v2.13", "description": "Native Brawl Ball for Pyla 1.1: real projectile speed and radius in the intercept math, faster strafe, carrier advances instead of dancing, plus short-range auto-aim, goal-mouth dash, unit auto-detection, ball-first priority, kickoff race, ball interception and last man goal cover.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
 
 # ======================================================================
 #  BALL HAWK - BRAWL BALL  (Pyla 1.1 native API: every distance in TILES)
@@ -107,6 +107,12 @@ screen_center_y = screen_h / 2.0
 
 PLAYER_SPEED = float(info.get("speed", 720.0) or 720.0)
 ENEMY_SPEED = 750.0
+
+# Real projectile data: the intercept and the auto-aim dodge test both depend
+# on how fast the shot actually travels. None keeps the engine's default.
+ATTACK_PROJ_SPEED = info.get("attack_projectile_speed")
+ATTACK_PROJ_RADIUS = info.get("attack_projectile_radius")
+SUPER_PROJ_SPEED = info.get("super_projectile_speed") or ATTACK_PROJ_SPEED
 
 # Frame processing time: is_in_brawlball_goal uses it to predict where you
 # will be in a moment (walking into your own cage = own goal).
@@ -277,7 +283,9 @@ def toward(px, py):
 
 
 def strafe(px, py):
-    side = 1.0 if int(now / 1.4) % 2 == 0 else -1.0
+    # Flip every 0.6 s: at 1.4 s a strafe is a walk, and a brawler that walks
+    # sideways in a fight eats every aimed shot.
+    side = 1.0 if int(now / 0.6) % 2 == 0 else -1.0
     sx = (py - player_pos[1]) * side
     sy = -(px - player_pos[0]) * side
     return first_free([clamp_move(sx, sy)], away_from(px, py))
@@ -331,7 +339,11 @@ def fire_at(coords, gap):
         shoot_from, fut = predict_attack_launch(
             player_pos, coords, em, PLAYER_SPEED, ENEMY_SPEED
         )
-        tx, ty = calculate_intercept_point(shoot_from, fut, em)
+        try:
+            tx, ty = calculate_intercept_point(
+                shoot_from, fut, em, ATTACK_PROJ_SPEED, ENEMY_SPEED)
+        except:
+            tx, ty = calculate_intercept_point(shoot_from, fut, em)
         try:
             tx, ty = constrain_enemy_prediction((tx, ty))
         except:
@@ -344,7 +356,11 @@ def fire_at(coords, gap):
                 return  # a straight shot cannot reach: do not waste ammo
             # Throwers lob over walls: the arc ignores terrain, aim anyway.
             aim_pt = (tx, ty)
-        auto_ok = not can_escape_auto_aim(shoot_from, fut, em)
+        try:
+            auto_ok = not can_escape_auto_aim(
+                shoot_from, fut, em, ATTACK_PROJ_SPEED, ATTACK_PROJ_RADIUS)
+        except:
+            auto_ok = not can_escape_auto_aim(shoot_from, fut, em)
         if auto_ok and aim_pt == (tx, ty):
             attack()
         else:
@@ -1040,7 +1056,11 @@ else:
                                 sm = compute_enemy_movement(s_coords, player_pos)
                                 from_p, fut = predict_attack_launch(
                                     player_pos, s_coords, sm, PLAYER_SPEED, ENEMY_SPEED)
-                                super_aim = calculate_intercept_point(from_p, fut, sm)
+                                try:
+                                    super_aim = calculate_intercept_point(
+                                        from_p, fut, sm, SUPER_PROJ_SPEED, ENEMY_SPEED)
+                                except:
+                                    super_aim = calculate_intercept_point(from_p, fut, sm)
                                 super_aim = constrain_enemy_prediction(super_aim)
                             except:
                                 super_aim = s_coords
@@ -1106,7 +1126,7 @@ else:
 
         holding_ball = ball_in_hand
 
-        chase = (enemy_dist <= attack_range * 1.35) or holding_ball
+        chase = (enemy_dist <= attack_range * 1.15) or holding_ball
 
         # The ball outranks a distant enemy. Brawl Ball is won with the ball,
         # and a fight at the edge of your range only loses the race to the
@@ -1134,7 +1154,9 @@ else:
         elif enemy_dist > ideal:
             movement = walk(enemy_coords)
         else:
-            if holding_ball and enemy_dist > attack_range * 0.55:
+            # Carrying the ball: advance. Dancing at two tiles with the ball
+            # only gives the defender time to line up the tackle.
+            if holding_ball and enemy_dist > attack_range * 0.35:
                 movement = push_lane()
             else:
                 movement = strafe(enemy_coords[0], enemy_coords[1])
