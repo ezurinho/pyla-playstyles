@@ -1,0 +1,368 @@
+"""Replay real match logs through the playstyle and grade its decisions.
+
+The match log has everything the engine fed the playstyle: player, enemies,
+teammates, walls, the ball and the map row. Rebuilding that context and running
+the current ball_hawk.pyla over thousands of real frames shows how the bot would
+have played those exact situations, without waiting for a new match.
+
+The engine helpers are approximated (the real ones are compiled into Pyla):
+straight-line move_towards, swept-circle path checks against the logged walls,
+tiles at 36 px. Decisions are therefore indicative, not bit-exact.
+
+    python docs/pyla/replay_logs.py [log_count]
+
+Reports per match: frames, still frames, exceptions, and - the number that
+matters - how often a free ball more than 3 tiles away is actually chased.
+"""
+import glob
+import gzip
+import json
+import math
+import os
+import sys
+
+import check_env
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+LOG_DIR = "C:/Games/jsjsjsjs/brawl stars/pyla-stable-v1.1/cfgs_and_internal/match_logs/default"
+TILE = 36.0
+
+
+def centre(box):
+    return ((box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0)
+
+
+def segment_hits_wall(p1, p2, wall, steps=14):
+    x1, y1, x2, y2 = wall[0], wall[1], wall[2], wall[3]
+    for i in range(1, steps):
+        t = i / float(steps)
+        x = p1[0] + (p2[0] - p1[0]) * t
+        y = p1[1] + (p2[1] - p1[1]) * t
+        if x1 <= x <= x2 and y1 <= y <= y2:
+            return True
+    return False
+
+
+def build_ctx(frame, persistent):
+    det = frame.get("det") or {}
+    player = (det.get("player") or [None])[0]
+    if not player:
+        return None
+    enemies = det.get("enemy") or []
+    mates = det.get("teammate") or []
+    walls = frame.get("walls") or []
+    bushes = frame.get("bushes") or []
+    balls = (frame.get("elements_view") or {}).get("ball") or []
+    ball = balls[0].get("point") if balls else None
+    player_pos = centre(player)
+
+    raw_map = frame.get("map_position")
+    if isinstance(raw_map, list) and len(raw_map) >= 2:
+        map_col, map_row = raw_map[0], raw_map[1]
+    elif isinstance(raw_map, dict):
+        map_col, map_row = raw_map.get("col"), raw_map.get("row")
+    else:
+        map_col, map_row = None, None
+
+    info = frame.get("_brawler_info") or {}
+
+    def to_joystick(origin, goal):
+        dx = goal[0] - origin[0]
+        dy = goal[1] - origin[1]
+        n = math.hypot(dx, dy)
+        if n < TILE * 0.5:  # the engine stands still once it is on the goal
+            return (0.0, 0.0)
+        return (dx / n * 75.0, dy / n * 75.0)
+
+    def path_blocked(box, move, walls_list, distance=None):
+        if not walls_list:
+            return False
+        n = math.hypot(move[0], move[1])
+        if n < 1:
+            return False
+        step = distance or TILE
+        start = centre(box)
+        end = (start[0] + move[0] / n * step, start[1] + move[1] / n * step)
+        for wall in walls_list:
+            if segment_hits_wall(start, end, wall):
+                return True
+        return False
+
+    def kick_point():
+        if ball is None:
+            return None
+        mine = math.hypot(player_pos[0] - ball[0], player_pos[1] - ball[1]) / TILE
+        if mine > 1.2:
+            return None
+        for other in list(enemies) + list(mates):
+            p = centre(other)
+            if math.hypot(p[0] - ball[0], p[1] - ball[1]) / TILE < mine:
+                return None
+        return (ball[0], ball[1] - 8.0 * TILE)
+
+    ctx = {
+        "player_data": player,
+        "enemy_data": enemies,
+        "teammate_data": mates,
+        "walls": walls,
+        "bushes": bushes,
+        "brawler": frame.get("_brawler") or "bull",
+        "current_brawler": frame.get("_brawler") or "bull",
+        "brawlers_info": {frame.get("_brawler") or "bull": info},
+        "persistent_data": persistent,
+        "is_gadget_ready": False,
+        "is_hypercharge_ready": False,
+        "is_super_ready": False,
+        "TILE_SIZE": TILE,
+        "JOYSTICK_RADIUS": 100,
+        "width_ratio": 2.0 / 3.0,
+        "height_ratio": 2.0 / 3.0,
+        "debug": False,
+        "last_movement": "",
+        "last_movement_change_time": 0.0,
+        "seconds_to_hold_attack_after_reaching_max": 0.0,
+        "width": 1920,
+        "height": 1080,
+        "options": {},
+        "true": True,
+        "false": False,
+        "null": None,
+        "get_entity_pos": centre,
+        "get_distance": lambda a, b: math.hypot(a[0] - b[0], a[1] - b[1]),
+        "get_actual_player_box": lambda b: list(b),
+        "get_brawler_range": lambda name: [
+            float(info.get("safe_range") or 200.0) / 60.0,
+            float(info.get("attack_range") or 340.0) / 60.0,
+            float(info.get("super_range") or 500.0) / 60.0,
+        ],
+        "is_there_enemy": lambda e: bool(e),
+        "attack": lambda *a, **k: None,
+        "use_super": lambda *a, **k: None,
+        "use_gadget": lambda *a, **k: None,
+        "use_hypercharge": lambda *a, **k: None,
+        "get_random_movement": lambda: (0.0, -75.0),
+        "find_closest_enemy": lambda enemies_, pp, w, skill: _closest(enemies_, pp),
+        "find_closest_teammate": lambda mates_, pp, w: _closest(mates_, pp),
+        "is_there_poison_gas": lambda *a, **k: {"up": 0, "down": 0, "left": 0, "right": 0},
+        "is_path_blocked": path_blocked,
+        "is_enemy_hittable": lambda pp, ep, w, skill: not any(
+            segment_hits_wall(pp, ep, wall) for wall in w),
+        "rotate_movement": lambda mv, ang: mv,
+        "normalize_move": lambda x, y, r=100: (x, y),
+        "must_brawler_hold_attack": lambda *a, **k: (info.get("hold_attack") or 0) > 0,
+        "move_towards": lambda goal, start=None, **k: to_joystick(player_pos, goal),
+        "find_path": lambda *a, **k: [player_pos, (player_pos[0], player_pos[1] - 50.0)],
+        "point_at_tiles": lambda p, dx, dy: (p[0] + dx * TILE, p[1] - dy * TILE),
+        "screen_to_joystick": to_joystick,
+        "map_position": lambda: {"col": map_col, "row": map_row, "map_size": None},
+        "map_center_point": lambda: (640.0, 360.0),
+        "find_ball": lambda: ball,
+        "ball_kick_point": kick_point,
+        "is_in_bush": lambda p: any(w[0] <= p[0] <= w[2] and w[1] <= p[1] <= w[3] for w in bushes),
+        "nearest_bush": lambda p: (None, None),
+        "find_bushes": lambda *a, **k: [],
+        "find_closest_box": lambda *a, **k: (None, None),
+        "power_cube_to_collect": lambda *a, **k: None,
+        "teammate_indicator_point": lambda: None,
+        "find_teammate_indicators": lambda: [],
+        "is_in_brawlball_goal": lambda *a, **k: False,
+        "tiles_between": lambda a, b: math.hypot(a[0] - b[0], a[1] - b[1]) / TILE,
+        "world_point": lambda p: p,
+        "screen_point": lambda p: p,
+        "future_position": lambda *a, **k: player_pos,
+        "can_escape_auto_aim": lambda *a, **k: True,
+        "calculate_intercept_point": lambda *a, **k: ball or player_pos,
+        "compute_enemy_movement": lambda *a, **k: (0.0, 0.0),
+        "constrain_enemy_prediction": lambda *a, **k: (0.0, 0.0),
+        "is_there_enemy_spawnable": lambda *a, **k: False,
+        "find_closest_enemy_spawnable": lambda *a, **k: (None, None),
+        "is_enemy_spawnable": lambda *a, **k: False,
+        "save_screenshot": lambda *a, **k: None,
+        "find_power_cubes": lambda *a, **k: [],
+        "find_boxes": lambda *a, **k: [],
+        "escape_poison_gas": lambda *a, **k: None,
+        "poison_gas_info": lambda *a, **k: {},
+        "predict_attack_launch": lambda *a, **k: (0.0, 0.0),
+        "get_hittable_aim_point": lambda *a, **k: (0.0, 0.0),
+    }
+    return ctx, player_pos, ball, enemies, mates
+
+
+def _closest(boxes, origin):
+    best = (None, None)
+    for box in boxes or ():
+        p = centre(box)
+        d = math.hypot(p[0] - origin[0], p[1] - origin[1]) / TILE
+        if best[1] is None or d < best[1]:
+            best = (p, d)
+    return best
+
+
+def replay(path, code, info_by_brawler):
+    brawler = "bull"
+    persistent = {}
+    frames = still = exceptions = 0
+    chased = chased_total = 0
+    reasons = {"carrying": 0, "enemy_pressure": 0, "rival_closer": 0, "keeper": 0, "other": 0}
+    samples = []
+    errs = []
+    with gzip.open(path, "rt", encoding="utf-8", errors="ignore") as fh:
+        for line in fh:
+            try:
+                o = json.loads(line)
+            except Exception:
+                continue
+            if "det" not in o or o.get("state") != "match":
+                continue
+            brawler = o.get("_brawler") or brawler
+            o["_brawler"] = brawler
+            o["_brawler_info"] = info_by_brawler.get(brawler) or {}
+            built = build_ctx(o, persistent)
+            if built is None:
+                continue
+            ctx, player_pos, ball, enemies, mates = built
+            frames += 1
+            g = dict(check_env.SAFE_GLOBALS)
+            g.update(ctx)
+            g["__builtins__"] = {}
+            try:
+                exec(code, g)
+            except Exception as exc:
+                exceptions += 1
+                if len(errs) < 5:
+                    errs.append("%s: %s" % (type(exc).__name__, exc))
+                continue
+            mv = g.get("movement")
+            if not (isinstance(mv, (tuple, list)) and len(mv) == 2):
+                continue
+            if abs(mv[0]) < 1.0 and abs(mv[1]) < 1.0:
+                still += 1
+                continue
+            # Does it go for a free ball that is not within reach?
+            if ball is None:
+                continue
+            gap = math.hypot(ball[0] - player_pos[0], ball[1] - player_pos[1]) / TILE
+            if gap <= 1.2:
+                reasons["carrying"] += 1
+                continue
+            others = list(enemies) + list(mates)
+            near = False
+            rival_closer = False
+            for other in others:
+                p = centre(other)
+                d_other = math.hypot(p[0] - ball[0], p[1] - ball[1]) / TILE
+                if d_other < 1.6:
+                    near = True
+                    break
+                if other in enemies and d_other < gap:
+                    rival_closer = True
+            if near:
+                reasons["carrying"] += 1
+                continue
+            if gap <= 3.0:
+                continue
+            chased_total += 1
+            deepest = (not mates) or all(centre(m)[1] <= player_pos[1] + 1.5 * TILE for m in mates)
+            label = None
+            if rival_closer:
+                label = "rival_closer"
+            elif enemies and min(math.hypot(centre(e)[0] - player_pos[0],
+                                            centre(e)[1] - player_pos[1]) / TILE for e in enemies) <= 5.7:
+                label = "enemy_pressure"
+            elif deepest:
+                label = "keeper"
+            dx, dy = ball[0] - player_pos[0], ball[1] - player_pos[1]
+            n1 = math.hypot(mv[0], mv[1])
+            n2 = math.hypot(dx, dy)
+            if n1 > 1 and n2 > 1:
+                cos = (mv[0] * dx + mv[1] * dy) / (n1 * n2)
+                if cos > 0.5:
+                    chased += 1
+                elif label is None:
+                    reasons["other"] += 1
+                    if len(samples) < 4:
+                        samples.append({
+                            "gap": round(gap, 1),
+                            "mv": (round(mv[0], 1), round(mv[1], 1)),
+                            "ball_dx": round(dx, 1), "ball_dy": round(dy, 1),
+                            "enemies": len(enemies), "mates": len(mates),
+                            "deepest": deepest, "still": abs(mv[0]) < 1 and abs(mv[1]) < 1,
+                        })
+                if label is not None:
+                    reasons[label] += 1
+    return {
+        "brawler": brawler,
+        "frames": frames,
+        "still": still,
+        "exceptions": exceptions,
+        "chased": chased,
+        "chased_total": chased_total,
+        "reasons": reasons,
+        "samples": samples,
+        "errs": errs,
+    }
+
+
+def main(argv):
+    count = int(argv[1]) if len(argv) > 1 and argv[1].isdigit() else 6
+    here = HERE
+    with open(os.path.join(here, "ball_hawk.pyla"), encoding="utf-8") as fh:
+        fh.readline()
+        body = fh.read()
+    code = compile(body, "<ball_hawk>", "exec")
+
+    info_by_brawler = {}
+    for candidate in (
+        os.path.join(here, "..", "..", "cfg", "brawlers_info.json"),
+        "C:/Games/jsjsjsjs/brawl stars/pyla-stable-v1.1/cfgs_and_internal/cfg/brawlers_info.json",
+    ):
+        try:
+            with open(candidate, encoding="utf-8") as fh:
+                info_by_brawler = json.load(fh)
+            break
+        except Exception:
+            continue
+
+    if "--list" in argv:
+        # Fixed list, so a before/after comparison runs on the same matches.
+        files = [p for p in argv[argv.index("--list") + 1].split(",") if p]
+    else:
+        files = sorted(glob.glob(os.path.join(LOG_DIR, "*.jsonl.gz")), key=os.path.getmtime)[-count:]
+    if not files:
+        print("no hay logs en %s" % LOG_DIR)
+        return 1
+
+    print("%-34s %7s %8s %8s %10s" % ("log", "frames", "quieto", "exc", "va al balon"))
+    total = {"frames": 0, "still": 0, "exceptions": 0, "chased": 0, "chased_total": 0}
+    total_reasons = {}
+    all_errs = []
+    for path in files:
+        r = replay(path, code, info_by_brawler)
+        last = r
+        for k in total:
+            total[k] += r[k]
+        for k, v in r["reasons"].items():
+            total_reasons[k] = total_reasons.get(k, 0) + v
+        all_errs.extend(r["errs"])
+        chase = "%.0f%%" % (100.0 * r["chased"] / r["chased_total"]) if r["chased_total"] else "-"
+        print("%-34s %7d %7.1f%% %8d %10s" % (
+            os.path.basename(path)[:34], r["frames"],
+            100.0 * r["still"] / max(1, r["frames"]), r["exceptions"], chase))
+
+    print()
+    print("total: %d frames | quieto %.1f%% | excepciones %d | va al balon libre %.0f%% (%d casos)" % (
+        total["frames"], 100.0 * total["still"] / max(1, total["frames"]),
+        total["exceptions"],
+        100.0 * total["chased"] / max(1, total["chased_total"]), total["chased_total"]))
+    print("  con balon libre lejos (>3 tiles), que estaba haciendo:")
+    for k in sorted(total_reasons, key=lambda x: -total_reasons[x]):
+        print("    %-16s %7d" % (k, total_reasons[k]))
+    for r in last["samples"]:
+        print("  muestra other:", r)
+    for e in all_errs[:5]:
+        print("  error:", e)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
