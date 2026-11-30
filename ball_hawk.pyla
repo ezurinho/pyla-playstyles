@@ -1,4 +1,4 @@
-{"name": "BALL HAWK v2.7", "description": "Native Brawl Ball for Pyla 1.1: real ball pickup (walks into the ball, never stops beside it), wall-checked shots from the current position, passing game (into space, reset pass, 2s rule), last man covers the goal from a bush, ground-correct movement, lane discipline, edge guard and defensive spots outside the own cage.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
+{"name": "BALL HAWK v2.8", "description": "Native Brawl Ball for Pyla 1.1: real ball pickup (walks into the ball, never stops beside it), wall-checked shots from the current position, peel (defends a dived teammate), stuck-progress watchdog, passing game (into space, reset pass, 2s rule), last man covers the goal from a bush, ground-correct movement, lane discipline, edge guard and defensive spots outside the own cage.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
 
 # ======================================================================
 #  BALL HAWK - BRAWL BALL  (Pyla 1.1 native API: every distance in TILES)
@@ -799,6 +799,36 @@ if is_there_enemy(pool):
 elif is_there_enemy(enemy_data):
     enemy_coords, enemy_dist = find_closest_enemy(enemy_data, player_pos, walls, "attack")
 
+# Peel: an enemy diving your teammate is worth more than the closest one, as
+# long as it is inside your own range and you can actually hit it. Killing the
+# diver is also the fastest way to keep the ball out of your half.
+try:
+    peel_tm, peel_tm_dist = find_closest_teammate(teammate_data, player_pos, walls)
+except:
+    peel_tm, peel_tm_dist = (None, None)
+
+if peel_tm is not None and enemy_coords is not None:
+    peel_best = None
+    peel_best_d = 3.0
+    for _e in (pool if pool else enemy_data):
+        try:
+            _ep = get_entity_pos(_e)
+            _d_me = tiles_between(_ep, player_pos)
+            _d_tm = tiles_between(_ep, peel_tm)
+        except:
+            continue
+        if _d_me > attack_range or _d_tm >= peel_best_d:
+            continue
+        try:
+            if not is_enemy_hittable(player_pos, _ep, walls, "attack"):
+                continue
+        except:
+            pass
+        peel_best_d = _d_tm
+        peel_best = (_ep, _d_me)
+    if peel_best is not None:
+        enemy_coords, enemy_dist = peel_best
+
 # With the ball in hand the attack button KICKS, it does not shoot (game rule
 # and the official Follower playstyle): while you carry it, do not attack.
 kick_pt = read_kick_point()
@@ -1031,6 +1061,39 @@ if enemy_coords is None:
             persistent_data["bb_move_t"] = now
     except:
         pass
+
+# ---------- PROGRESS WATCHDOG ----------
+# Counting blocked frames misses the slow losses: crawling into a corner or
+# oscillating between two goals without ever moving. If the position barely
+# changes while a movement is commanded, force a lateral detour for a moment.
+persistent_data.setdefault("bb_anchor_pos", None)
+persistent_data.setdefault("bb_anchor_t", 0.0)
+persistent_data.setdefault("bb_detour", None)
+persistent_data.setdefault("bb_detour_until", 0.0)
+
+if now < persistent_data["bb_detour_until"]:
+    _detour = persistent_data["bb_detour"]
+    if _detour is not None and not blocked(_detour):
+        movement = _detour
+else:
+    _anchor = persistent_data["bb_anchor_pos"]
+    if _anchor is None or now - persistent_data["bb_anchor_t"] >= 0.6:
+        if _anchor is not None and movement != (0.0, 0.0):
+            try:
+                _moved = tiles_between(_anchor, player_pos)
+            except:
+                _moved = 99.0
+            # Not stuck in a knife fight: there the sidestep is not the fix.
+            _fighting = enemy_dist is not None and enemy_dist <= 1.5
+            if _moved < 0.6 and not _fighting:
+                _side = 1.0 if int(now * 3) % 2 == 0 else -1.0
+                _cand = clamp_move(-movement[1] * _side, movement[0] * _side)
+                if blocked(_cand):
+                    _cand = random_free()
+                persistent_data["bb_detour"] = _cand
+                persistent_data["bb_detour_until"] = now + 0.45
+        persistent_data["bb_anchor_pos"] = player_pos
+        persistent_data["bb_anchor_t"] = now
 
 # ---------- FINAL SAFETY ----------
 if movement is None:
