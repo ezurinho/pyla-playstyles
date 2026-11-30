@@ -1,4 +1,4 @@
-{"name": "BALL HAWK v2.26", "description": "Native Brawl Ball for Pyla 1.1: smarter shooting - never fires through a wall (Liang-Barsky with projectile margin, throwers exempt), never through a teammate (clearance matches the 53px hit circle), never at the far edge of a shotgun's reach (12.7% fewer wasted attacks on 51k replayed frames), never with no target; keeper recovers a dead ball on its own half, last-command fail-safe survives the whole frame, goal probes cached per frame, dribbles instead of kicking the ball away every second, possession fallback, movement validated before it leaves the frame, sidestep off a blocking teammate and map-free edge guard.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
+{"name": "BALL HAWK v2.27", "description": "Native Brawl Ball for Pyla 1.1: takes a free ball even when the walk around walls is long (a mate's lane no longer wins over possession), smarter shooting - never fires through a wall (Liang-Barsky with projectile margin, throwers exempt), never through a teammate (clearance matches the 53px hit circle), never at the far edge of a shotgun's reach (12.7% fewer wasted attacks on 51k replayed frames), never with no target; keeper recovers a dead ball on its own half, last-command fail-safe survives the whole frame, goal probes cached per frame, dribbles instead of kicking the ball away every second, possession fallback, movement validated before it leaves the frame, sidestep off a blocking teammate and map-free edge guard.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
 
 # ======================================================================
 #  BALL HAWK - BRAWL BALL  (Pyla 1.1 native API: every distance in TILES)
@@ -1248,11 +1248,12 @@ def contest_ball(ball_pt, ball_dist):
     # Chase the point the ball is going to, not the one it left behind.
     lead_pt = ball_lead(ball_pt)
 
-    # A ball sitting on the ground is everyone's ball: kickoff, a rebound, a
-    # ball dropped after a kill. The 7-tile cap exists for contested balls;
-    # applying it here is why the bot lets the centre ball roll away.
-    if ball_speed() < 40.0 and rivals_closer == 0:
-        if real is None or real <= 14.0:
+    # Nobody is closer to the ball and nobody holds it: that possession is
+    # ours. The 7-tile cap exists for contested balls; with zero rivals even a
+    # 20-tile walk around walls is free, and the old 14-tile cut let the ball
+    # roll away while the bot pushed a lane next to its teammate.
+    if rivals_closer == 0 and carrier(ball_pt) is None:
+        if real is None or real <= 26.0:
             return walk(approach_side(lead_pt))
 
     # Body touch: at this distance no enemy wins the race, count them anyway.
