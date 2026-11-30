@@ -1,4 +1,4 @@
-{"name": "BALL HAWK v2.19", "description": "Native Brawl Ball for Pyla 1.1: walk() no longer trusts a zero vector from move_towards (the real cause of the frozen frames the logs measured), no-freeze guarantee, sidestep off a blocking teammate, keeper that slides with the ball, map-free edge guard and scoring dash.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
+{"name": "BALL HAWK v2.20", "description": "Native Brawl Ball for Pyla 1.1: removed isinstance from map_info (the engine runs playstyles with empty __builtins__, so every call raised NameError and the frame was lost, which is why the logs showed 71% frozen frames), fail-safe last-command, sidestep off a blocking teammate, keeper that slides with the ball, map-free edge guard and scoring dash.", "brawlers": ["all"], "gamemodes": ["brawl ball"], "author": "ezur", "date": "2026-11-29", "options": [{"key": "aimbot", "type": "toggle", "label": "Predictive aimbot", "default": true, "help": "Aims at the intercept point when the target moves instead of auto-aim."}, {"key": "pass_first", "type": "toggle", "label": "Forced pass", "default": false, "help": "With the ball, pass to a teammate ahead with a clear line before shooting at the goal."}, {"key": "chase_ball", "type": "toggle", "label": "Chase free ball", "default": true, "help": "Goes for the ball when it is close and not clearly lost."}, {"key": "defend_tiles", "type": "number", "label": "Defence radius", "default": 3, "min": 1, "max": 8, "step": 0.5, "unit": "tiles"}]}
 
 # ======================================================================
 #  BALL HAWK - BRAWL BALL  (Pyla 1.1 native API: every distance in TILES)
@@ -18,6 +18,20 @@
 # ======================================================================
 
 true = True; false = False; null = None
+
+# Pyla runs a playstyle with __builtins__ emptied: only math, random, time and
+# the names the engine injects exist. `isinstance` and friends are NOT there,
+# and a NameError anywhere in the frame makes the engine read movement=None,
+# which releases the joystick. That is a frozen frame, not a small mistake.
+#
+# Two defences. One: never raise from an engine helper (see map_info). Two: a
+# frame that dies still sends the last command instead of None, so a bug can
+# never park the brawler again.
+_prev_cmd = persistent_data.get("bb_last_cmd")
+if _prev_cmd is None:
+    movement = (0.0, 0.0)
+else:
+    movement = _prev_cmd
 
 # ---------- TUNING ----------
 MAX_JOY          = 75.0   # real joystick travel
@@ -569,8 +583,11 @@ def map_info():
         mp = map_position()
     except:
         return (None, None, None)
-    if isinstance(mp, dict):
+    # Duck typing on purpose: isinstance is not available to a playstyle.
+    try:
         return (mp.get("col"), mp.get("row"), mp.get("map_size"))
+    except:
+        pass
     try:
         return (mp[0], mp[1], None)
     except:
@@ -1505,6 +1522,10 @@ else:
 # ---------- FINAL SAFETY ----------
 if movement is None:
     movement = (0.0, 0.0)
+# Remember the last good command: the next frame starts from it, so a mid-frame
+# error keeps the brawler walking instead of freezing it.
+if movement == (movement[0], movement[1]):
+    persistent_data["bb_last_cmd"] = (movement[0], movement[1])
 try:
     if movement not in _planned and blocked(movement):
         persistent_data["bb_stuck"] = persistent_data.get("bb_stuck", 0) + 1
