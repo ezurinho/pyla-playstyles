@@ -200,6 +200,15 @@ def build(seed, info, brawler_pool):
         ctx["find_closest_teammate"] = lambda *a, **k: (None, None)
     if rng.random() < 0.15:
         ctx["is_path_blocked"] = lambda *a, **k: True
+    if rng.random() < 0.10:
+        # The wall helper can fail before it answers: the frame must still move.
+        def _walls_boom(*a, **k):
+            raise RuntimeError("wall read failed")
+        ctx["is_path_blocked"] = _walls_boom
+    if rng.random() < 0.10:
+        def _hold_boom(*a, **k):
+            raise RuntimeError("hold helper failed")
+        ctx["must_brawler_hold_attack"] = _hold_boom
     if rng.random() < 0.15:
         ctx["is_in_brawlball_goal"] = lambda *a, **k: "player"
     if rng.random() < 0.10:

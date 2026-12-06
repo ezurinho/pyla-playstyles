@@ -283,6 +283,14 @@ def base_context(scenario):
     elif scenario == "nothing_visible":
         for name in ("find_ball", "ball_kick_point", "map_center_point", "map_position"):
             ctx[name] = lambda: None
+    elif scenario == "helpers_raise":
+        # An engine helper that raises must cost its answer, never the frame.
+        def _boom(*a, **k):
+            raise RuntimeError("helper failed")
+        ctx["must_brawler_hold_attack"] = _boom
+        ctx["is_path_blocked"] = _boom
+        ctx["find_ball"] = _boom
+        ctx["enemy_data"] = [[900.0, 200.0, 980.0, 280.0]]
 
     return ctx, calls
 
@@ -298,6 +306,7 @@ SCENARIOS = [
     "holding_ball",
     "map_known",
     "map_raises",
+    "helpers_raise",
     "last_man",
     "no_enemies_no_ball",
     "unknown_brawler",

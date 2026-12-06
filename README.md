@@ -24,7 +24,7 @@ The playstyle runs with Pyla's empty `__builtins__` and only the engine
 helpers; a `NameError` makes the bot stand still. The harness reproduces that
 environment:
 
-    python check_env.py      # 27 named scenarios, each must move
+    python check_env.py      # 28 named scenarios, each must move
     python fuzz_env.py 200 --seed 7   # 200 hostile states, fixed seed
     python replay_logs.py    # local match logs, when you have them
 
