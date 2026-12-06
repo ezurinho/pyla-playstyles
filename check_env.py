@@ -6,7 +6,7 @@ in the frame makes the engine read `movement = None`, release the joystick and
 stand still. That failure is invisible in a normal syntax check, so this harness
 reproduces the real globals and fails loudly instead.
 
-    python docs/pyla/check_env.py
+    python check_env.py
 """
 import math
 import os
