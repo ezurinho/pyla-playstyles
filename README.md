@@ -30,6 +30,8 @@ environment:
 
 CI runs `check_env.py` and the fixed-seed fuzz on every push. `replay_logs.py`
 needs local Pyla match logs, so it is not a CI gate.
+Point `PYLA_MATCH_LOGS` at the log directory when it is not the default
+Windows path; `replay_logs.py` then reads the same logs without an edit.
 
 ## License
 
