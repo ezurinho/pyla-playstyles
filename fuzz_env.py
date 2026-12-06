@@ -120,7 +120,16 @@ def build(seed, info, brawler_pool):
 
     # Engine-reported ranges: tiles on 1.1, pixels on older builds.
     px_build = rng.random() < 0.3
-    if px_build:
+    # Un brawler recien salido, o un helper que se cae, pueden dejar la lista
+    # de rangos vacia o en None. El playstyle tiene valores por defecto para
+    # eso; desempaquetar la respuesta muerta se saltaba esos valores y perdia
+    # el frame entero.
+    dead_ranges = rng.random()
+    if dead_ranges < 0.1:
+        ctx["get_brawler_range"] = lambda name: None
+    elif dead_ranges < 0.2:
+        ctx["get_brawler_range"] = lambda name: []
+    elif px_build:
         ctx["get_brawler_range"] = lambda name, _i=info_b: [
             float(_i.get("safe_range") or 200.0),
             float(_i.get("attack_range") or 340.0),
