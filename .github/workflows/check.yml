@@ -13,8 +13,8 @@ jobs:
   harness:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
       - name: Compile the harness tools
@@ -25,3 +25,19 @@ jobs:
         # Fixed seed and 200 iterations: the same states on every push,
         # so a failure names a reproducible seed instead of a random run.
         run: python fuzz_env.py 200 --seed 7
+
+  action-pins:
+    # Tags are mutable: a moved v5 tag runs new code with this repo's token.
+    # Pinning alone decays when someone adds an action by tag, so test it.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Require SHA-pinned actions
+        shell: bash
+        run: |
+          if grep -RInE '^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]+[^#]+@(v[0-9]|main|master)' .github/workflows; then
+            echo "Pin actions to full commit SHAs." >&2
+            exit 1
+          fi
