@@ -227,6 +227,8 @@ def replay(path, code, info_by_brawler):
     brawler = "bull"
     persistent = {}
     frames = still = exceptions = 0
+    malformed = 0
+    first_bad = None
     chased = chased_total = 0
     reasons = {"carrying": 0, "near_ball": 0, "enemy_pressure": 0, "rival_closer": 0,
                "keeper": 0, "other": 0}
@@ -245,10 +247,13 @@ def replay(path, code, info_by_brawler):
     super_wait = [0.0, 0]
     gadget_wait = [0.0, 0]
     with gzip.open(path, "rt", encoding="utf-8", errors="ignore") as fh:
-        for line in fh:
+        for line_no, line in enumerate(fh, 1):
             try:
                 o = json.loads(line)
             except Exception:
+                malformed += 1
+                if first_bad is None:
+                    first_bad = "line %d: %s" % (line_no, (line.strip() or "<blank>")[:120])
                 continue
             if "det" not in o or o.get("state") != "match":
                 continue
@@ -357,6 +362,8 @@ def replay(path, code, info_by_brawler):
         "frames": frames,
         "still": still,
         "exceptions": exceptions,
+        "malformed": malformed,
+        "first_bad": first_bad,
         "chased": chased,
         "chased_total": chased_total,
         "reasons": reasons,
@@ -394,11 +401,20 @@ def main(argv):
 
     if "--list" in argv:
         # Fixed list, so a before/after comparison runs on the same matches.
-        files = [p for p in argv[argv.index("--list") + 1].split(",") if p]
+        list_at = argv.index("--list")
+        if list_at + 1 >= len(argv):
+            print("error: --list needs a comma-separated log path", file=sys.stderr)
+            return 2
+        files = [p for p in argv[list_at + 1].split(",") if p]
+        missing = [p for p in files if not os.path.isfile(p)]
+        if missing:
+            for p in missing:
+                print("missing log: %s" % p, file=sys.stderr)
+            return 2
     else:
         files = sorted(glob.glob(os.path.join(LOG_DIR, "*.jsonl.gz")), key=os.path.getmtime)[-count:]
     if not files:
-        print("no hay logs en %s" % LOG_DIR)
+        print("no logs found in %s" % LOG_DIR, file=sys.stderr)
         return 1
 
     print("%-34s %7s %8s %8s %10s" % ("log", "frames", "quieto", "exc", "va al balon"))
@@ -407,14 +423,28 @@ def main(argv):
              "gadget_wait": 0.0, "gadget_n": 0}
     total_reasons = {}
     all_errs = []
+    last = None
+    failed = False
     for path in files:
-        r = replay(path, code, info_by_brawler)
+        try:
+            r = replay(path, code, info_by_brawler)
+        except (OSError, EOFError, gzip.BadGzipFile) as exc:
+            print("cannot read %s: %s" % (path, exc), file=sys.stderr)
+            failed = True
+            continue
         last = r
         for k in total:
             total[k] += r[k]
         for k, v in r["reasons"].items():
             total_reasons[k] = total_reasons.get(k, 0) + v
         all_errs.extend(r["errs"])
+        if r["frames"] == 0:
+            detail = r["first_bad"] or "no match-state lines"
+            print("no match frames in %s (%s)" % (path, detail), file=sys.stderr)
+            failed = True
+        if r["malformed"]:
+            print("warning: %d malformed line(s) in %s; first at %s" % (
+                r["malformed"], path, r["first_bad"]), file=sys.stderr)
         chase = "%.0f%%" % (100.0 * r["chased"] / r["chased_total"]) if r["chased_total"] else "-"
         print("%-34s %7d %7.1f%% %8d %10s" % (
             os.path.basename(path)[:34], r["frames"],
@@ -433,11 +463,11 @@ def main(argv):
     print("  con balon libre lejos (>3 tiles), que estaba haciendo:")
     for k in sorted(total_reasons, key=lambda x: -total_reasons[x]):
         print("    %-16s %7d" % (k, total_reasons[k]))
-    for r in last["samples"]:
+    for r in (last["samples"] if last else []):
         print("  muestra other:", r)
     for e in all_errs[:5]:
         print("  error:", e)
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
