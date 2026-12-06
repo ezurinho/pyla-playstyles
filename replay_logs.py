@@ -24,7 +24,10 @@ import sys
 import check_env
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LOG_DIR = "C:/Games/jsjsjsjs/brawl stars/pyla-stable-v1.1/cfgs_and_internal/match_logs/default"
+LOG_DIR = os.environ.get(
+    "PYLA_MATCH_LOGS",
+    "C:/Games/jsjsjsjs/brawl stars/pyla-stable-v1.1/cfgs_and_internal/match_logs/default",
+)
 TILE = 36.0
 
 
