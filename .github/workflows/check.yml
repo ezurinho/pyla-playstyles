@@ -21,3 +21,7 @@ jobs:
         run: python -m py_compile check_env.py fuzz_env.py replay_logs.py
       - name: Run the 27 scenarios
         run: python check_env.py
+      - name: Fuzz the playstyle
+        # Fixed seed and 200 iterations: the same states on every push,
+        # so a failure names a reproducible seed instead of a random run.
+        run: python fuzz_env.py 200 --seed 7

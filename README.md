@@ -18,6 +18,19 @@ Pushes with the team, fights at each brawler's safe range, passes to a teammate 
 
 Requires Pyla 1.1.x. Not affiliated with Supercell: use at your own risk.
 
+## Check
+
+The playstyle runs with Pyla's empty `__builtins__` and only the engine
+helpers; a `NameError` makes the bot stand still. The harness reproduces that
+environment:
+
+    python check_env.py      # 27 named scenarios, each must move
+    python fuzz_env.py 200 --seed 7   # 200 hostile states, fixed seed
+    python replay_logs.py    # local match logs, when you have them
+
+CI runs `check_env.py` and the fixed-seed fuzz on every push. `replay_logs.py`
+needs local Pyla match logs, so it is not a CI gate.
+
 ## License
 
 MIT. See [LICENSE](LICENSE). PylaAI is a separate project with its
