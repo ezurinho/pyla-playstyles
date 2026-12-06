@@ -28,8 +28,11 @@ environment:
     python fuzz_env.py 200 --seed 7   # 200 hostile states, fixed seed
     python replay_logs.py    # local match logs, when you have them
 
-CI runs `check_env.py` and the fixed-seed fuzz on every push. `replay_logs.py`
-needs local Pyla match logs, so it is not a CI gate.
+`replay_logs.py` exits `0` when every log produced a measurement, `1` when a
+log is unreadable or has no match frames, and `2` for a bad `--list` argument
+or a missing path. CI runs `check_env.py`, the fixed-seed fuzz and a unit test
+for those replay exit codes on every push. A full replay still needs local Pyla
+match logs, so it is not a CI gate.
 Point `PYLA_MATCH_LOGS` at the log directory when it is not the default
 Windows path; `replay_logs.py` then reads the same logs without an edit.
 
