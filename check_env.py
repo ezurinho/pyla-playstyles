@@ -291,6 +291,14 @@ def base_context(scenario):
         ctx["is_path_blocked"] = _boom
         ctx["find_ball"] = _boom
         ctx["enemy_data"] = [[900.0, 200.0, 980.0, 280.0]]
+    elif scenario == "teammate_helper_raises":
+        # The closest-teammate read is one frame of information too: a helper
+        # that raises must not take the frame down with an enemy in sight.
+        def _mate_boom(*a, **k):
+            raise RuntimeError("teammate helper failed")
+        ctx["find_closest_teammate"] = _mate_boom
+        ctx["enemy_data"] = [[620.0, 380.0, 660.0, 420.0]]
+        ctx["teammate_data"] = [[700.0, 280.0, 780.0, 360.0]]
 
     return ctx, calls
 
@@ -307,6 +315,7 @@ SCENARIOS = [
     "map_known",
     "map_raises",
     "helpers_raise",
+    "teammate_helper_raises",
     "last_man",
     "no_enemies_no_ball",
     "unknown_brawler",

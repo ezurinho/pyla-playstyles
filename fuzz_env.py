@@ -209,6 +209,11 @@ def build(seed, info, brawler_pool):
         def _hold_boom(*a, **k):
             raise RuntimeError("hold helper failed")
         ctx["must_brawler_hold_attack"] = _hold_boom
+    if rng.random() < 0.10:
+        # Same rule for the teammate read: a raise is a missing answer.
+        def _mate_boom(*a, **k):
+            raise RuntimeError("teammate read failed")
+        ctx["find_closest_teammate"] = _mate_boom
     if rng.random() < 0.15:
         ctx["is_in_brawlball_goal"] = lambda *a, **k: "player"
     if rng.random() < 0.10:
