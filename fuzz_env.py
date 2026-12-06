@@ -9,11 +9,11 @@ This fuzzer generates realistic-but-hostile states: 0-3 enemies, 0-2 teammates,
 walls, missing ball, declining or raising helpers, brawlers with and without
 hold_attack, charge supers, wall-ignoring attacks, both unit systems.
 
-    python docs/pyla/fuzz_env.py [iterations]
+    python fuzz_env.py [iterations]
 
 A failure prints its seed; reproduce it with:
 
-    python docs/pyla/fuzz_env.py 1 --seed 12345
+    python fuzz_env.py 1 --seed 12345
 """
 import json
 import math

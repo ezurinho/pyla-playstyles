@@ -9,7 +9,7 @@ The engine helpers are approximated (the real ones are compiled into Pyla):
 straight-line move_towards, swept-circle path checks against the logged walls,
 tiles at 36 px. Decisions are therefore indicative, not bit-exact.
 
-    python docs/pyla/replay_logs.py [log_count]
+    python replay_logs.py [log_count]
 
 Reports per match: frames, still frames, exceptions, and - the number that
 matters - how often a free ball more than 3 tiles away is actually chased.

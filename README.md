@@ -17,3 +17,8 @@ Pushes with the team, fights at each brawler's safe range, passes to a teammate 
 **Options:** Aimbot · Forced pass · Chase free ball · Defence radius.
 
 Requires Pyla 1.1.x. Not affiliated with Supercell: use at your own risk.
+
+## License
+
+MIT. See [LICENSE](LICENSE). PylaAI is a separate project with its
+own terms; this playstyle is not affiliated with Supercell.
