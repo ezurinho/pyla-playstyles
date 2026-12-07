@@ -53,6 +53,14 @@ the playstyle you install in PylaAI; the executable only runs the checks and
 the replay. It is unsigned, so Windows SmartScreen may warn; verify the
 download against `SHA256SUMS.txt`.
 
+### Upgrade and rollback
+
+The harness keeps no settings or history. Replace `pyla-harness.exe` (or unzip
+the newer archive into the same folder) and keep using it; the installed
+`ball_hawk.pyla` is a separate file in PylaAI and is not touched. To roll back,
+keep the previous executable or download the previous release. Reinstall the
+older `.pyla` only if you also want the old playstyle behavior.
+
 ## License
 
 MIT. See [LICENSE](LICENSE). PylaAI is a separate project with its
