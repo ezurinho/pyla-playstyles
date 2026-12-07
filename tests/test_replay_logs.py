@@ -22,6 +22,17 @@ class ReplayExitTest(unittest.TestCase):
             code = replay_logs.main(["replay_logs.py"] + argv)
         return code, out.getvalue(), err.getvalue()
 
+    def test_help_exits_zero_and_shows_the_flags(self):
+        code, out, _err = self.run_main(["--help"])
+        self.assertEqual(code, 0)
+        self.assertIn("usage:", out)
+        self.assertIn("--list", out)
+
+    def test_an_unknown_flag_exits_two(self):
+        code, _out, err = self.run_main(["--not-a-flag"])
+        self.assertEqual(code, 2)
+        self.assertIn("unrecognized arguments", err)
+
     def test_a_missing_list_path_exits_two(self):
         with tempfile.TemporaryDirectory() as tmp:
             missing = os.path.join(tmp, "missing.jsonl.gz")

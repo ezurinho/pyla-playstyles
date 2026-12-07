@@ -272,16 +272,16 @@ def main(argv):
                 and abs(mv[0]) <= 76.0 and abs(mv[1]) <= 76.0
             )
             if not ok:
-                failures.setdefault("movement invalido: %r" % (mv,), (seed, mode, px_build, ctx["brawler"]))
+                failures.setdefault("invalid movement: %r" % (mv,), (seed, mode, px_build, ctx["brawler"]))
             elif abs(mv[0]) < 1.0 and abs(mv[1]) < 1.0:
                 still += 1
 
-    print("iteraciones: %d | frames ejecutados: %d | brawlers: %d" % (iterations, total, len(pool)))
-    print("frames quietos: %d (%.1f%%)" % (still, 100.0 * still / max(1, total)))
+    print("iterations: %d | frames executed: %d | brawlers: %d" % (iterations, total, len(pool)))
+    print("still frames: %d (%.1f%%)" % (still, 100.0 * still / max(1, total)))
     if not failures:
-        print("sin excepciones y sin movimientos invalidos")
+        print("no exceptions and no invalid movements")
         return 0
-    print("FALLOS: %d unico(s)" % len(failures))
+    print("FAILURES: %d unique" % len(failures))
     for msg, where in failures.items():
         seed, mode, px_build, brawler = where
         print("  %-60s seed=%d ball=%s px=%s brawler=%s" % (msg[:60], seed, mode, px_build, brawler))

@@ -431,7 +431,7 @@ def main():
     if failures:
         print("FALLOS: %d escenario(s)" % failures)
         return 1
-    print("todos los escenarios devuelven un movimiento valido")
+    print("every scenario returned a valid move")
     return 0
 
 

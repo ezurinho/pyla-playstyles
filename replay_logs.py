@@ -10,10 +10,12 @@ straight-line move_towards, swept-circle path checks against the logged walls,
 tiles at 36 px. Decisions are therefore indicative, not bit-exact.
 
     python replay_logs.py [log_count]
+    python replay_logs.py --list log-a.jsonl.gz,log-b.jsonl.gz
 
 Reports per match: frames, still frames, exceptions, and - the number that
 matters - how often a free ball more than 3 tiles away is actually chased.
 """
+import argparse
 import glob
 import gzip
 import json
@@ -379,8 +381,33 @@ def replay(path, code, info_by_brawler):
     }
 
 
+def build_parser():
+    parser = argparse.ArgumentParser(
+        description="Replay Pyla match logs through ball_hawk.pyla and report its decisions.",
+    )
+    parser.add_argument(
+        "count",
+        nargs="?",
+        type=int,
+        default=6,
+        help="Number of most recent logs to use (default: 6).",
+    )
+    parser.add_argument(
+        "--list",
+        dest="paths",
+        metavar="PATH",
+        help="Comma-separated log paths; keeps a before/after run on the same matches.",
+    )
+    return parser
+
+
 def main(argv):
-    count = int(argv[1]) if len(argv) > 1 and argv[1].isdigit() else 6
+    parser = build_parser()
+    try:
+        args = parser.parse_args(argv[1:])
+    except SystemExit as exc:
+        return int(exc.code or 0)
+    count = args.count
     here = HERE
     with open(os.path.join(here, "ball_hawk.pyla"), encoding="utf-8") as fh:
         fh.readline()
@@ -399,25 +426,27 @@ def main(argv):
         except Exception:
             continue
 
-    if "--list" in argv:
+    if args.paths is not None:
         # Fixed list, so a before/after comparison runs on the same matches.
-        list_at = argv.index("--list")
-        if list_at + 1 >= len(argv):
-            print("error: --list needs a comma-separated log path", file=sys.stderr)
-            return 2
-        files = [p for p in argv[list_at + 1].split(",") if p]
+        files = [p for p in args.paths.split(",") if p]
         missing = [p for p in files if not os.path.isfile(p)]
         if missing:
             for p in missing:
-                print("missing log: %s" % p, file=sys.stderr)
+                print("missing log: %s (check the path after --list)" % p, file=sys.stderr)
+            return 2
+        if not files:
+            print("error: --list needs at least one comma-separated log path", file=sys.stderr)
             return 2
     else:
         files = sorted(glob.glob(os.path.join(LOG_DIR, "*.jsonl.gz")), key=os.path.getmtime)[-count:]
     if not files:
-        print("no logs found in %s" % LOG_DIR, file=sys.stderr)
+        print(
+            "no match logs found in %s; set PYLA_MATCH_LOGS to the folder that contains *.jsonl.gz" % LOG_DIR,
+            file=sys.stderr,
+        )
         return 1
 
-    print("%-34s %7s %8s %8s %10s" % ("log", "frames", "quieto", "exc", "va al balon"))
+    print("%-34s %7s %8s %8s %10s" % ("log", "frames", "still", "exc", "free ball"))
     total = {"frames": 0, "still": 0, "exceptions": 0, "chased": 0, "chased_total": 0,
              "shots": 0, "supers": 0, "gadgets": 0, "super_wait": 0.0, "super_n": 0,
              "gadget_wait": 0.0, "gadget_n": 0}
@@ -429,7 +458,7 @@ def main(argv):
         try:
             r = replay(path, code, info_by_brawler)
         except (OSError, EOFError, gzip.BadGzipFile) as exc:
-            print("cannot read %s: %s" % (path, exc), file=sys.stderr)
+            print("cannot read %s: %s (not a valid gzip JSONL log)" % (path, exc), file=sys.stderr)
             failed = True
             continue
         last = r
@@ -440,7 +469,7 @@ def main(argv):
         all_errs.extend(r["errs"])
         if r["frames"] == 0:
             detail = r["first_bad"] or "no match-state lines"
-            print("no match frames in %s (%s)" % (path, detail), file=sys.stderr)
+            print("no match frames in %s (%s); the log has no match-state lines" % (path, detail), file=sys.stderr)
             failed = True
         if r["malformed"]:
             print("warning: %d malformed line(s) in %s; first at %s" % (
@@ -451,16 +480,16 @@ def main(argv):
             100.0 * r["still"] / max(1, r["frames"]), r["exceptions"], chase))
 
     print()
-    print("total: %d frames | quieto %.1f%% | excepciones %d | va al balon libre %.0f%% (%d casos)" % (
+    print("total: %d frames | still %.1f%% | exceptions %d | chases free ball %.0f%% (%d cases)" % (
         total["frames"], 100.0 * total["still"] / max(1, total["frames"]),
         total["exceptions"],
         100.0 * total["chased"] / max(1, total["chased_total"]), total["chased_total"]))
-    print("ataques %d | supers %d (espera media %.1f s) | gadgets %d (%.1f s)" % (
+    print("attacks %d | supers %d (mean wait %.1f s) | gadgets %d (%.1f s)" % (
         total["shots"], total["supers"],
         total["super_wait"] / total["super_n"] if total["super_n"] else -1.0,
         total["gadgets"],
         total["gadget_wait"] / total["gadget_n"] if total["gadget_n"] else -1.0))
-    print("  con balon libre lejos (>3 tiles), que estaba haciendo:")
+    print("  with a free ball farther than 3 tiles, what it was doing:")
     for k in sorted(total_reasons, key=lambda x: -total_reasons[x]):
         print("    %-16s %7d" % (k, total_reasons[k]))
     for r in (last["samples"] if last else []):

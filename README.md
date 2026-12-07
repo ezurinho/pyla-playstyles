@@ -27,6 +27,7 @@ environment:
     python check_env.py      # 29 named scenarios, each must move
     python fuzz_env.py 200 --seed 7   # 200 hostile states, fixed seed
     python replay_logs.py    # local match logs, when you have them
+    python replay_logs.py --list logs/before.jsonl.gz,logs/after.jsonl.gz  # same matches, before/after
 
 `replay_logs.py` exits `0` when every log produced a measurement, `1` when a
 log is unreadable or has no match frames, and `2` for a bad `--list` argument
