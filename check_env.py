@@ -411,15 +411,15 @@ def main():
                 still += 1
         want = EXPECT_KICKS.get(scenario)
         if want is not None and kicks != want:
-            errors.append("kicks=%d (esperado %d)" % (kicks, want))
+            errors.append("kicks=%d (expected %d)" % (kicks, want))
         sign = EXPECT_SIGN.get(scenario)
         if sign is not None:
             kw = last_attack[1] if last_attack else {}
             dy = kw.get("y")
             if dy is None:
-                errors.append("sin pateo con direccion")
+                errors.append("no kick with a direction")
             elif (dy > 0) != (sign > 0) or abs(dy) < 1.0:
-                errors.append("pateo y=%r (esperado signo %+d)" % (round(dy, 1), sign))
+                errors.append("kick y=%r (expected sign %+d)" % (round(dy, 1), sign))
         if errors:
             failures += 1
             tail = errors[0]
@@ -429,7 +429,7 @@ def main():
 
     print()
     if failures:
-        print("FALLOS: %d escenario(s)" % failures)
+        print("FAILURES: %d scenario(s)" % failures)
         return 1
     print("every scenario returned a valid move")
     return 0

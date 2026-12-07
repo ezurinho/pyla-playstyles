@@ -493,7 +493,7 @@ def main(argv):
     for k in sorted(total_reasons, key=lambda x: -total_reasons[x]):
         print("    %-16s %7d" % (k, total_reasons[k]))
     for r in (last["samples"] if last else []):
-        print("  muestra other:", r)
+        print("  other sample:", r)
     for e in all_errs[:5]:
         print("  error:", e)
     return 1 if failed else 0

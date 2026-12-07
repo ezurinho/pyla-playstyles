@@ -22,7 +22,7 @@ jobs:
           python-version: "3.12"
       - name: Compile the harness tools
         run: python -m py_compile check_env.py fuzz_env.py replay_logs.py tests/test_replay_logs.py
-      - name: Run the 27 scenarios
+      - name: Run the 29 scenarios
         run: python check_env.py
       - name: Fuzz the playstyle
         # Fixed seed and 200 iterations: the same states on every push,
