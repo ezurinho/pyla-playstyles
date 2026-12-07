@@ -31,11 +31,27 @@ environment:
 
 `replay_logs.py` exits `0` when every log produced a measurement, `1` when a
 log is unreadable or has no match frames, and `2` for a bad `--list` argument
-or a missing path. CI runs `check_env.py`, the fixed-seed fuzz and a unit test
-for those replay exit codes on every push. A full replay still needs local Pyla
+or a missing path. CI runs `check_env.py`, the fixed-seed fuzz and the CLI
+exit-code tests on every push. A full replay still needs local Pyla
 match logs, so it is not a CI gate.
 Point `PYLA_MATCH_LOGS` at the log directory when it is not the default
 Windows path; `replay_logs.py` then reads the same logs without an edit.
+
+## Windows harness download
+
+GitHub Releases carries `pyla-harness.exe` and
+`pyla-harness-*-windows-x64.zip`, plus `SHA256SUMS.txt`. The executable is the
+three harness commands in one file and needs no Python:
+
+    pyla-harness.exe check
+    pyla-harness.exe fuzz 200 --seed 7
+    pyla-harness.exe replay --list logs\before.jsonl.gz,logs\after.jsonl.gz
+
+`check` and `fuzz` use the bundled `ball_hawk.pyla`. `replay` reads match logs
+from `PYLA_MATCH_LOGS` or Pyla's default log folder. The `.pyla` file is still
+the playstyle you install in PylaAI; the executable only runs the checks and
+the replay. It is unsigned, so Windows SmartScreen may warn; verify the
+download against `SHA256SUMS.txt`.
 
 ## License
 

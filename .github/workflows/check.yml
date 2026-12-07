@@ -21,15 +21,15 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile the harness tools
-        run: python -m py_compile check_env.py fuzz_env.py replay_logs.py tests/test_replay_logs.py
+        run: python -m py_compile check_env.py fuzz_env.py replay_logs.py tests/test_cli.py tests/test_replay_logs.py
       - name: Run the 29 scenarios
         run: python check_env.py
       - name: Fuzz the playstyle
         # Fixed seed and 200 iterations: the same states on every push,
         # so a failure names a reproducible seed instead of a random run.
         run: python fuzz_env.py 200 --seed 7
-      - name: Test the replay exit codes
-        run: python tests/test_replay_logs.py
+      - name: Test the CLI help and exit codes
+        run: python -m unittest discover -s tests -v
 
   action-pins:
     # Tags are mutable: a moved v5 tag runs new code with this repo's token.

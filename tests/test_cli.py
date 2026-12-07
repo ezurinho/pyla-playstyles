@@ -46,5 +46,18 @@ class FuzzEnvCliTest(unittest.TestCase):
         self.assertNotIn("Traceback", result.stderr)
 
 
+class HarnessCliTest(unittest.TestCase):
+    def test_help_lists_the_three_commands(self):
+        result = run("pyla_harness.py", "--help")
+        self.assertEqual(result.returncode, 0)
+        for command in ("check", "fuzz", "replay"):
+            self.assertIn(command, result.stdout)
+
+    def test_version_exits_zero(self):
+        result = run("pyla_harness.py", "--version")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("pyla-harness 0.1.0", result.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,51 @@
+"""Run the ball_hawk checks, fuzzer and log replay from one command."""
+
+import argparse
+import sys
+
+import check_env
+import fuzz_env
+import replay_logs
+
+VERSION = "0.1.0"
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        prog="pyla-harness",
+        description="Check, fuzz or replay ball_hawk.pyla without installing Python.",
+    )
+    parser.add_argument("--version", action="version", version="pyla-harness " + VERSION)
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    check = commands.add_parser("check", help="Run the 29 named engine scenarios.")
+    check.add_argument(
+        "playstyle",
+        nargs="?",
+        help="Playstyle file to check; defaults to the bundled ball_hawk.pyla.",
+    )
+
+    fuzz = commands.add_parser("fuzz", help="Run random hostile match states.")
+    fuzz.add_argument("iterations", nargs="?", type=int, default=400)
+    fuzz.add_argument("--seed", type=int, default=1000)
+
+    replay = commands.add_parser("replay", help="Replay local Pyla match logs.")
+    replay.add_argument("count", nargs="?", type=int, default=6)
+    replay.add_argument("--list", dest="paths", help="Comma-separated log paths.")
+    return parser
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    if args.command == "check":
+        return check_env.main([] if args.playstyle is None else [args.playstyle])
+    if args.command == "fuzz":
+        return fuzz_env.main([str(args.iterations), "--seed", str(args.seed)])
+    replay_argv = ["replay_logs.py", str(args.count)]
+    if args.paths:
+        replay_argv += ["--list", args.paths]
+    return replay_logs.main(replay_argv)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

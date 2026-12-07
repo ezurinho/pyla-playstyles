@@ -1,0 +1,91 @@
+name: Windows harness release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-harness-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install and test the harness
+        run: |
+          python -m pip install pyinstaller
+          python -m unittest discover -s tests -v
+      - name: Build the one-file harness
+        run: |
+          pyinstaller --noconfirm --clean --onefile --console --name pyla-harness --add-data "ball_hawk.pyla;." pyla_harness.py
+      - name: Run the packaged commands
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          if (-not (Select-String -Path pyla_harness.py -SimpleMatch "VERSION = `"$version`"")) {
+            throw "Tag ${{ github.ref_name }} does not match the harness version"
+          }
+          .\dist\pyla-harness.exe --help
+          if ($LASTEXITCODE -ne 0) { throw "pyla-harness.exe --help failed" }
+          .\dist\pyla-harness.exe check | Select-Object -Last 2
+          if ($LASTEXITCODE -ne 0) { throw "pyla-harness.exe check failed" }
+          .\dist\pyla-harness.exe fuzz 20 --seed 7 | Select-Object -Last 2
+          if ($LASTEXITCODE -ne 0) { throw "pyla-harness.exe fuzz failed" }
+      - name: Package the unsigned preview
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          $zip = "dist/pyla-harness-$version-windows-x64.zip"
+          Compress-Archive -Path "dist/pyla-harness.exe" -DestinationPath $zip
+          $lines = @(
+            (Get-FileHash "dist/pyla-harness.exe" -Algorithm SHA256),
+            (Get-FileHash $zip -Algorithm SHA256)
+          ) | ForEach-Object {
+            "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)"
+          }
+          $lines | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"
+          @"
+          Pyla harness $version
+
+          pyla-harness.exe runs the ball_hawk.pyla checks, fuzzer and log replay without Python.
+          It does not include PylaAI. The .pyla playstyle is still installed separately.
+
+          Commands:
+            pyla-harness.exe check
+            pyla-harness.exe fuzz 200 --seed 7
+            pyla-harness.exe replay --list logs\before.jsonl.gz,logs\after.jsonl.gz
+
+          The binary is unsigned, so Windows SmartScreen may warn. Verify the download against SHA256SUMS.txt.
+          "@ | Set-Content -Encoding utf8 "dist/RELEASE_NOTES.txt"
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          $tag = "${{ github.ref_name }}"
+          $files = @(
+            "dist/pyla-harness.exe",
+            "dist/pyla-harness-$version-windows-x64.zip",
+            "dist/SHA256SUMS.txt",
+            "dist/RELEASE_NOTES.txt",
+            "README.md",
+            "LICENSE"
+          )
+          if (gh release view $tag 2>$null) {
+            gh release upload $tag $files --clobber
+            gh release edit $tag --title "Pyla harness $version (unsigned Windows preview)" --notes-file dist/RELEASE_NOTES.txt --prerelease
+          } else {
+            gh release create $tag $files --title "Pyla harness $version (unsigned Windows preview)" --notes-file dist/RELEASE_NOTES.txt --prerelease
+          }
