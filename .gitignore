@@ -1,1 +1,25 @@
 __pycache__/
+.pytest_cache/
+*.py[cod]
+
+# Virtual environments
+.venv/
+venv/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Local data and logs
+*.db
+*.sqlite
+*.sqlite3
+*.log
+logs/
+
+# Build and coverage output
+build/
+dist/
+.coverage
+htmlcov/
