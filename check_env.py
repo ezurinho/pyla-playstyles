@@ -8,6 +8,7 @@ reproduces the real globals and fails loudly instead.
 
     python check_env.py
 """
+import argparse
 import math
 import os
 import random
@@ -359,12 +360,25 @@ EXPECT_SIGN = {
 }
 
 
-def main():
+def main(argv=None):
     here = os.path.dirname(os.path.abspath(__file__))
-    path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, "ball_hawk.pyla")
-    with open(path, encoding="utf-8") as fh:
-        fh.readline()  # metadata header
-        body = fh.read()
+    parser = argparse.ArgumentParser(
+        description="Run ball_hawk.pyla through the engine's sandbox and check its moves.",
+    )
+    parser.add_argument(
+        "playstyle",
+        nargs="?",
+        default=os.path.join(here, "ball_hawk.pyla"),
+        help="Playstyle file to check (default: ball_hawk.pyla beside this script).",
+    )
+    args = parser.parse_args(argv)
+    path = args.playstyle
+    try:
+        with open(path, encoding="utf-8") as fh:
+            fh.readline()  # metadata header
+            body = fh.read()
+    except OSError as error:
+        parser.error("cannot read %s: %s" % (path, error))
     code = compile(body, "<ball_hawk>", "exec")
 
     failures = 0

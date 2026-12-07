@@ -1,0 +1,50 @@
+"""Help and usage errors for the local Pyla harness scripts."""
+
+import os
+import subprocess
+import sys
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def run(script, *args):
+    return subprocess.run(
+        [sys.executable, script] + list(args),
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+class CheckEnvCliTest(unittest.TestCase):
+    def test_help_exits_zero(self):
+        result = run("check_env.py", "--help")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("usage:", result.stdout)
+        self.assertIn("playstyle", result.stdout)
+
+    def test_a_missing_playstyle_exits_two_without_a_traceback(self):
+        result = run("check_env.py", "does-not-exist.pyla")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("cannot read", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+
+class FuzzEnvCliTest(unittest.TestCase):
+    def test_help_exits_zero_without_running_the_fuzzer(self):
+        result = run("fuzz_env.py", "--help")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("usage:", result.stdout)
+        self.assertNotIn("iterations:", result.stdout)
+
+    def test_a_seed_without_a_value_exits_two(self):
+        result = run("fuzz_env.py", "--seed")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("expected one argument", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

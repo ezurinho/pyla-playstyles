@@ -15,6 +15,7 @@ A failure prints its seed; reproduce it with:
 
     python fuzz_env.py 1 --seed 12345
 """
+import argparse
 import json
 import math
 import os
@@ -230,13 +231,26 @@ def build(seed, info, brawler_pool):
     return ctx, calls, mode, px_build
 
 
-def main(argv):
-    iterations = 400
-    seed_base = 1000
-    if len(argv) > 1 and argv[1].isdigit():
-        iterations = int(argv[1])
-    if "--seed" in argv:
-        seed_base = int(argv[argv.index("--seed") + 1])
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Throw random match states at ball_hawk.pyla and report breakage.",
+    )
+    parser.add_argument(
+        "iterations",
+        nargs="?",
+        type=int,
+        default=400,
+        help="Number of random seeds to run (default: 400).",
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=1000,
+        help="First seed (default: 1000).",
+    )
+    args = parser.parse_args(argv)
+    iterations = args.iterations
+    seed_base = args.seed
 
     with open(os.path.join(HERE, "ball_hawk.pyla"), encoding="utf-8") as fh:
         fh.readline()
@@ -289,4 +303,4 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    sys.exit(main())
