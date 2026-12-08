@@ -2,7 +2,7 @@
 
 A Brawl Ball playstyle for [PylaAI](https://github.com/PylaAI/PylaAI), plus a small harness for checking that the playstyle can move before it reaches a match.
 
-Release [0.1.2](https://github.com/ezurinho/pyla-playstyles/releases/tag/v0.1.2) carries `pyla-harness.exe`, `pyla-harness-0.1.2-windows-x64.zip` and `SHA256SUMS.txt`. The playstyle itself is [ball_hawk.pyla](https://github.com/ezurinho/pyla-playstyles/blob/main/ball_hawk.pyla) in this repository; the release carries the harness only.
+Release [0.1.3](https://github.com/ezurinho/pyla-playstyles/releases/tag/v0.1.3) carries `pyla-harness.exe`, `pyla-harness-0.1.3-windows-x64.zip` and `SHA256SUMS.txt`. The playstyle itself is [ball_hawk.pyla](https://github.com/ezurinho/pyla-playstyles/blob/main/ball_hawk.pyla) in this repository; the release carries the harness only.
 
 ## Install the playstyle
 

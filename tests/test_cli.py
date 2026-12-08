@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -27,6 +28,16 @@ class CheckEnvCliTest(unittest.TestCase):
 
     def test_a_missing_playstyle_exits_two_without_a_traceback(self):
         result = run("check_env.py", "does-not-exist.pyla")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("cannot read", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_a_playstyle_with_a_syntax_error_exits_two_without_a_traceback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "broken.pyla")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write("# metadata\nmovement = (\n")
+            result = run("check_env.py", path)
         self.assertEqual(result.returncode, 2)
         self.assertIn("cannot read", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
@@ -56,7 +67,7 @@ class HarnessCliTest(unittest.TestCase):
     def test_version_exits_zero(self):
         result = run("pyla_harness.py", "--version")
         self.assertEqual(result.returncode, 0)
-        self.assertIn("pyla-harness 0.1.2", result.stdout)
+        self.assertIn("pyla-harness 0.1.3", result.stdout)
 
 
 if __name__ == "__main__":

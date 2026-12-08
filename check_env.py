@@ -377,9 +377,9 @@ def main(argv=None):
         with open(path, encoding="utf-8") as fh:
             fh.readline()  # metadata header
             body = fh.read()
-    except OSError as error:
+        code = compile(body, "<ball_hawk>", "exec")
+    except (OSError, UnicodeDecodeError, SyntaxError) as error:
         parser.error("cannot read %s: %s" % (path, error))
-    code = compile(body, "<ball_hawk>", "exec")
 
     failures = 0
     print("playstyle: %s" % path)

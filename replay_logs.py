@@ -70,6 +70,63 @@ class _Clock(object):
         return self.t
 
 
+def _closest(boxes, origin):
+    best = (None, None)
+    for box in boxes or ():
+        p = centre(box)
+        d = math.hypot(p[0] - origin[0], p[1] - origin[1]) / TILE
+        if best[1] is None or d < best[1]:
+            best = (p, d)
+    return best
+
+
+# These helpers never change between frames. Building them once keeps the
+# replay loop from allocating the same lambdas sixty times a second.
+STATIC_CONTEXT = {
+    "true": True,
+    "false": False,
+    "null": None,
+    "get_entity_pos": centre,
+    "get_distance": lambda a, b: math.hypot(a[0] - b[0], a[1] - b[1]),
+    "get_actual_player_box": lambda b: list(b),
+    "is_there_enemy": lambda e: bool(e),
+    "use_hypercharge": lambda *a, **k: None,
+    "get_random_movement": lambda: (0.0, -75.0),
+    "find_closest_enemy": lambda enemies_, pp, w, skill: _closest(enemies_, pp),
+    "find_closest_teammate": lambda mates_, pp, w: _closest(mates_, pp),
+    "is_there_poison_gas": lambda *a, **k: {"up": 0, "down": 0, "left": 0, "right": 0},
+    "is_enemy_hittable": lambda pp, ep, w, skill: not any(
+        segment_hits_wall(pp, ep, wall) for wall in w),
+    "rotate_movement": lambda mv, ang: mv,
+    "normalize_move": lambda x, y, r=100: (x, y),
+    "point_at_tiles": lambda p, dx, dy: (p[0] + dx * TILE, p[1] - dy * TILE),
+    "map_center_point": lambda: (640.0, 360.0),
+    "nearest_bush": lambda p: (None, None),
+    "find_bushes": lambda *a, **k: [],
+    "find_closest_box": lambda *a, **k: (None, None),
+    "power_cube_to_collect": lambda *a, **k: None,
+    "teammate_indicator_point": lambda: None,
+    "find_teammate_indicators": lambda: [],
+    "is_in_brawlball_goal": lambda *a, **k: False,
+    "tiles_between": lambda a, b: math.hypot(a[0] - b[0], a[1] - b[1]) / TILE,
+    "world_point": lambda p: p,
+    "screen_point": lambda p: p,
+    "can_escape_auto_aim": lambda *a, **k: True,
+    "compute_enemy_movement": lambda *a, **k: (0.0, 0.0),
+    "constrain_enemy_prediction": lambda *a, **k: (0.0, 0.0),
+    "is_there_enemy_spawnable": lambda *a, **k: False,
+    "find_closest_enemy_spawnable": lambda *a, **k: (None, None),
+    "is_enemy_spawnable": lambda *a, **k: False,
+    "save_screenshot": lambda *a, **k: None,
+    "find_power_cubes": lambda *a, **k: [],
+    "find_boxes": lambda *a, **k: [],
+    "escape_poison_gas": lambda *a, **k: None,
+    "poison_gas_info": lambda *a, **k: {},
+    "predict_attack_launch": lambda *a, **k: (0.0, 0.0),
+    "get_hittable_aim_point": lambda *a, **k: (0.0, 0.0),
+}
+
+
 def build_ctx(frame, persistent, shots, abilities=(0, 0)):
     det = frame.get("det") or {}
     player = (det.get("player") or [None])[0]
@@ -127,7 +184,8 @@ def build_ctx(frame, persistent, shots, abilities=(0, 0)):
                 return None
         return (ball[0], ball[1] - 8.0 * TILE)
 
-    ctx = {
+    ctx = dict(STATIC_CONTEXT)
+    ctx.update({
         "player_data": player,
         "enemy_data": enemies,
         "teammate_data": mates,
@@ -151,78 +209,27 @@ def build_ctx(frame, persistent, shots, abilities=(0, 0)):
         "width": 1920,
         "height": 1080,
         "options": {},
-        "true": True,
-        "false": False,
-        "null": None,
-        "get_entity_pos": centre,
-        "get_distance": lambda a, b: math.hypot(a[0] - b[0], a[1] - b[1]),
-        "get_actual_player_box": lambda b: list(b),
         "get_brawler_range": lambda name: [
             float(info.get("safe_range") or 200.0) / 60.0,
             float(info.get("attack_range") or 340.0) / 60.0,
             float(info.get("super_range") or 500.0) / 60.0,
         ],
-        "is_there_enemy": lambda e: bool(e),
         "attack": lambda *a, **k: shots.__setitem__(0, shots[0] + 1),
         "use_super": lambda *a, **k: shots.__setitem__(1, shots[1] + 1),
         "use_gadget": lambda *a, **k: shots.__setitem__(2, shots[2] + 1),
-        "use_hypercharge": lambda *a, **k: None,
-        "get_random_movement": lambda: (0.0, -75.0),
-        "find_closest_enemy": lambda enemies_, pp, w, skill: _closest(enemies_, pp),
-        "find_closest_teammate": lambda mates_, pp, w: _closest(mates_, pp),
-        "is_there_poison_gas": lambda *a, **k: {"up": 0, "down": 0, "left": 0, "right": 0},
-        "is_path_blocked": path_blocked,
-        "is_enemy_hittable": lambda pp, ep, w, skill: not any(
-            segment_hits_wall(pp, ep, wall) for wall in w),
-        "rotate_movement": lambda mv, ang: mv,
-        "normalize_move": lambda x, y, r=100: (x, y),
         "must_brawler_hold_attack": lambda *a, **k: (info.get("hold_attack") or 0) > 0,
+        "is_path_blocked": path_blocked,
         "move_towards": lambda goal, start=None, **k: to_joystick(player_pos, goal),
         "find_path": lambda *a, **k: [player_pos, (player_pos[0], player_pos[1] - 50.0)],
-        "point_at_tiles": lambda p, dx, dy: (p[0] + dx * TILE, p[1] - dy * TILE),
         "screen_to_joystick": to_joystick,
         "map_position": lambda: {"col": map_col, "row": map_row, "map_size": None},
-        "map_center_point": lambda: (640.0, 360.0),
         "find_ball": lambda: ball,
         "ball_kick_point": kick_point,
         "is_in_bush": lambda p: any(w[0] <= p[0] <= w[2] and w[1] <= p[1] <= w[3] for w in bushes),
-        "nearest_bush": lambda p: (None, None),
-        "find_bushes": lambda *a, **k: [],
-        "find_closest_box": lambda *a, **k: (None, None),
-        "power_cube_to_collect": lambda *a, **k: None,
-        "teammate_indicator_point": lambda: None,
-        "find_teammate_indicators": lambda: [],
-        "is_in_brawlball_goal": lambda *a, **k: False,
-        "tiles_between": lambda a, b: math.hypot(a[0] - b[0], a[1] - b[1]) / TILE,
-        "world_point": lambda p: p,
-        "screen_point": lambda p: p,
         "future_position": lambda *a, **k: player_pos,
-        "can_escape_auto_aim": lambda *a, **k: True,
         "calculate_intercept_point": lambda *a, **k: ball or player_pos,
-        "compute_enemy_movement": lambda *a, **k: (0.0, 0.0),
-        "constrain_enemy_prediction": lambda *a, **k: (0.0, 0.0),
-        "is_there_enemy_spawnable": lambda *a, **k: False,
-        "find_closest_enemy_spawnable": lambda *a, **k: (None, None),
-        "is_enemy_spawnable": lambda *a, **k: False,
-        "save_screenshot": lambda *a, **k: None,
-        "find_power_cubes": lambda *a, **k: [],
-        "find_boxes": lambda *a, **k: [],
-        "escape_poison_gas": lambda *a, **k: None,
-        "poison_gas_info": lambda *a, **k: {},
-        "predict_attack_launch": lambda *a, **k: (0.0, 0.0),
-        "get_hittable_aim_point": lambda *a, **k: (0.0, 0.0),
-    }
+    })
     return ctx, player_pos, ball, enemies, mates
-
-
-def _closest(boxes, origin):
-    best = (None, None)
-    for box in boxes or ():
-        p = centre(box)
-        d = math.hypot(p[0] - origin[0], p[1] - origin[1]) / TILE
-        if best[1] is None or d < best[1]:
-            best = (p, d)
-    return best
 
 
 def replay(path, code, info_by_brawler):
@@ -409,10 +416,14 @@ def main(argv):
         return int(exc.code or 0)
     count = args.count
     here = HERE
-    with open(os.path.join(here, "ball_hawk.pyla"), encoding="utf-8") as fh:
-        fh.readline()
-        body = fh.read()
-    code = compile(body, "<ball_hawk>", "exec")
+    try:
+        with open(os.path.join(here, "ball_hawk.pyla"), encoding="utf-8") as fh:
+            fh.readline()
+            body = fh.read()
+        code = compile(body, "<ball_hawk>", "exec")
+    except (OSError, UnicodeDecodeError, SyntaxError) as error:
+        print("cannot read ball_hawk.pyla: %s" % error, file=sys.stderr)
+        return 2
 
     info_by_brawler = {}
     for candidate in (
