@@ -290,10 +290,12 @@ def main(argv=None):
             elif abs(mv[0]) < 1.0 and abs(mv[1]) < 1.0:
                 still += 1
 
-    print("iterations: %d | frames executed: %d | brawlers: %d" % (iterations, total, len(pool)))
-    print("still frames: %d (%.1f%%)" % (still, 100.0 * still / max(1, total)))
+    print("%-12s %d" % ("iterations", iterations))
+    print("%-12s %d" % ("frames", total))
+    print("%-12s %d" % ("brawlers", len(pool)))
+    print("%-12s %d (%d%%)" % ("still", still, round(100.0 * still / max(1, total))))
     if not failures:
-        print("no exceptions and no invalid movements")
+        print("%-12s %s" % ("result", "OK, no exceptions and no invalid movements"))
         return 0
     print("FAILURES: %d unique" % len(failures))
     for msg, where in failures.items():

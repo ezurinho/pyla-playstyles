@@ -433,7 +433,7 @@ def main(argv=None):
             if dy is None:
                 errors.append("no kick with a direction")
             elif (dy > 0) != (sign > 0) or abs(dy) < 1.0:
-                errors.append("kick y=%r (expected sign %+d)" % (round(dy, 1), sign))
+                errors.append("kick y=%d (expected sign %+d)" % (round(dy), sign))
         if errors:
             failures += 1
             tail = errors[0]
@@ -445,7 +445,7 @@ def main(argv=None):
     if failures:
         print("FAILURES: %d scenario(s)" % failures)
         return 1
-    print("every scenario returned a valid move")
+    print("result: %d/%d scenarios returned a valid move" % (len(SCENARIOS), len(SCENARIOS)))
     return 0
 
 

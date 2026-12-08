@@ -351,9 +351,9 @@ def replay(path, code, info_by_brawler):
                     reasons["other"] += 1
                     if len(samples) < 4:
                         samples.append({
-                            "gap": round(gap, 1),
-                            "mv": (round(mv[0], 1), round(mv[1], 1)),
-                            "ball_dx": round(dx, 1), "ball_dy": round(dy, 1),
+                            "gap": round(gap),
+                            "mv": (round(mv[0]), round(mv[1])),
+                            "ball_dx": round(dx), "ball_dy": round(dy),
                             "enemies": len(enemies), "mates": len(mates),
                             "deepest": deepest, "still": abs(mv[0]) < 1 and abs(mv[1]) < 1,
                         })
@@ -446,7 +446,7 @@ def main(argv):
         )
         return 1
 
-    print("%-34s %7s %8s %8s %10s" % ("log", "frames", "still", "exc", "free ball"))
+    print("%-34s %7s %7s %6s %10s" % ("log", "frames", "still", "exc", "free ball"))
     total = {"frames": 0, "still": 0, "exceptions": 0, "chased": 0, "chased_total": 0,
              "shots": 0, "supers": 0, "gadgets": 0, "super_wait": 0.0, "super_n": 0,
              "gadget_wait": 0.0, "gadget_n": 0}
@@ -475,23 +475,27 @@ def main(argv):
             print("warning: %d malformed line(s) in %s; first at %s" % (
                 r["malformed"], path, r["first_bad"]), file=sys.stderr)
         chase = "%.0f%%" % (100.0 * r["chased"] / r["chased_total"]) if r["chased_total"] else "-"
-        print("%-34s %7d %7.1f%% %8d %10s" % (
+        print("%-34s %7d %6d%% %6d %10s" % (
             os.path.basename(path)[:34], r["frames"],
-            100.0 * r["still"] / max(1, r["frames"]), r["exceptions"], chase))
+            round(100.0 * r["still"] / max(1, r["frames"])), r["exceptions"], chase))
 
     print()
-    print("total: %d frames | still %.1f%% | exceptions %d | chases free ball %.0f%% (%d cases)" % (
-        total["frames"], 100.0 * total["still"] / max(1, total["frames"]),
-        total["exceptions"],
-        100.0 * total["chased"] / max(1, total["chased_total"]), total["chased_total"]))
-    print("attacks %d | supers %d (mean wait %.1f s) | gadgets %d (%.1f s)" % (
-        total["shots"], total["supers"],
-        total["super_wait"] / total["super_n"] if total["super_n"] else -1.0,
-        total["gadgets"],
-        total["gadget_wait"] / total["gadget_n"] if total["gadget_n"] else -1.0))
+    chased = ("%d%% (%d cases)" % (round(100.0 * total["chased"] / total["chased_total"]), total["chased_total"])
+              if total["chased_total"] else "- (0 cases)")
+    print("total: %d frames | still %d%% | exceptions %d | chases free ball %s" % (
+        total["frames"], round(100.0 * total["still"] / max(1, total["frames"])),
+        total["exceptions"], chased))
+    super_wait = "%d s" % round(total["super_wait"] / total["super_n"]) if total["super_n"] else "-"
+    gadget_wait = "%d s" % round(total["gadget_wait"] / total["gadget_n"]) if total["gadget_n"] else "-"
+    print("attacks %d | supers %d (mean wait %s) | gadgets %d (%s)" % (
+        total["shots"], total["supers"], super_wait, total["gadgets"], gadget_wait))
     print("  with a free ball farther than 3 tiles, what it was doing:")
-    for k in sorted(total_reasons, key=lambda x: -total_reasons[x]):
-        print("    %-16s %7d" % (k, total_reasons[k]))
+    reasons = [(k, n) for k, n in total_reasons.items() if n]
+    if reasons:
+        for k, n in sorted(reasons, key=lambda item: -item[1]):
+            print("    %-16s %7d" % (k, n))
+    else:
+        print("    no free-ball samples")
     for r in (last["samples"] if last else []):
         print("  other sample:", r)
     for e in all_errs[:5]:
