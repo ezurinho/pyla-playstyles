@@ -2,11 +2,11 @@
 
 A Brawl Ball playstyle for [PylaAI](https://github.com/PylaAI/PylaAI), plus a small harness for checking that the playstyle can move before it reaches a match.
 
-Release [0.1.3](https://github.com/ezurinho/pyla-playstyles/releases/tag/v0.1.3) carries `pyla-harness.exe`, `pyla-harness-0.1.3-windows-x64.zip` and `SHA256SUMS.txt`. The playstyle itself is [ball_hawk.pyla](https://github.com/ezurinho/pyla-playstyles/blob/main/ball_hawk.pyla) in this repository; the release carries the harness only.
+Release [0.1.4](https://github.com/ezurinho/pyla-playstyles/releases/tag/v0.1.4) carries `pyla-harness.exe`, `pyla-harness-0.1.4-windows-x64.zip` and `SHA256SUMS.txt`. The zip contains the harness, `ball_hawk.pyla`, this README and the license, so a fresh folder has everything the harness checks.
 
 ## Install the playstyle
 
-1. Copy `ball_hawk.pyla` from the repository into `cfgs_and_internal/playstyles`.
+1. Copy `ball_hawk.pyla` from the extracted release zip (or the repository) into `cfgs_and_internal/playstyles`.
 2. Restart PylaAI.
 3. Pick BALL HAWK in Playstyles, or per brawler in the queue.
 
@@ -24,7 +24,7 @@ python replay_logs.py
 
 `check_env.py` runs 29 named scenarios and requires every one to return a move. `fuzz_env.py` runs hostile states with a fixed seed. `replay_logs.py` measures local match logs; pass `--list logs/before.jsonl.gz,logs/after.jsonl.gz` to compare two files. Set `PYLA_MATCH_LOGS` when the logs are not in Pyla's default Windows folder.
 
-The Windows executable runs the same three checks without Python:
+The extracted zip runs the same three checks without Python:
 
 ```powershell
 pyla-harness.exe check

@@ -47,7 +47,15 @@ jobs:
         run: |
           $version = "${{ github.ref_name }}".TrimStart("v")
           $zip = "dist/pyla-harness-$version-windows-x64.zip"
-          Compress-Archive -Path "dist/pyla-harness.exe" -DestinationPath $zip
+          $bundle = "dist/pyla-bundle"
+          New-Item -ItemType Directory -Force $bundle | Out-Null
+          Copy-Item "dist/pyla-harness.exe", "ball_hawk.pyla", "README.md", "LICENSE" $bundle
+          Compress-Archive -Path "$bundle/*" -DestinationPath $zip
+          $check = Join-Path $env:RUNNER_TEMP "pyla-zip-check"
+          Expand-Archive $zip $check -Force
+          foreach ($name in @("pyla-harness.exe", "ball_hawk.pyla", "README.md", "LICENSE")) {
+            if (-not (Test-Path (Join-Path $check $name))) { throw "release zip is missing $name" }
+          }
           $lines = @(
             (Get-FileHash "dist/pyla-harness.exe" -Algorithm SHA256),
             (Get-FileHash $zip -Algorithm SHA256)
@@ -59,7 +67,7 @@ jobs:
           Pyla harness $version
 
           pyla-harness.exe runs the ball_hawk.pyla checks, fuzzer and log replay without Python.
-          It does not include PylaAI. The .pyla playstyle is still installed separately.
+          The zip carries the harness, ball_hawk.pyla, README.md and LICENSE. It does not include PylaAI; copy ball_hawk.pyla into PylaAI's playstyles folder.
 
           Commands:
             pyla-harness.exe check

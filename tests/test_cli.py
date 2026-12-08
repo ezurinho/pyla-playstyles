@@ -67,7 +67,7 @@ class HarnessCliTest(unittest.TestCase):
     def test_version_exits_zero(self):
         result = run("pyla_harness.py", "--version")
         self.assertEqual(result.returncode, 0)
-        self.assertIn("pyla-harness 0.1.3", result.stdout)
+        self.assertIn("pyla-harness 0.1.4", result.stdout)
 
 
 if __name__ == "__main__":
