@@ -1,67 +1,43 @@
 # PylaAI playstyles
 
-Playstyles for [PylaAI](https://github.com/PylaAI/PylaAI), the screen-reading Brawl Stars bot.
+A Brawl Ball playstyle for [PylaAI](https://github.com/PylaAI/PylaAI), plus a small harness for checking that the playstyle can move before it reaches a match.
 
-## BALL HAWK
+Release [0.1.1](https://github.com/ezurinho/pyla-playstyles/releases/tag/v0.1.1) carries `pyla-harness.exe`, `pyla-harness-0.1.1-windows-x64.zip` and `SHA256SUMS.txt`. The playstyle itself is [ball_hawk.pyla](https://github.com/ezurinho/pyla-playstyles/blob/main/ball_hawk.pyla) in this repository; the release carries the harness only.
 
-`ball_hawk.pyla` — Brawl Ball only. Works with any brawler.
+## Install the playstyle
 
-Pushes with the team, fights at each brawler's safe range, passes to a teammate instead of dribbling into defenders, contests the ball only when it can win the race, covers your goal when the ball is in your half, and keeps one player back.
-
-**Install**
-
-1. Copy the `.pyla` into `cfgs_and_internal/playstyles`.
+1. Copy `ball_hawk.pyla` from the repository into `cfgs_and_internal/playstyles`.
 2. Restart PylaAI.
-3. Pick it in Playstyles, or per brawler in the queue.
+3. Pick BALL HAWK in Playstyles, or per brawler in the queue.
 
-**Options:** Aimbot · Forced pass · Chase free ball · Defence radius.
+BALL HAWK is Brawl Ball only and works with any brawler. It pushes with the team, passes instead of dribbling into defenders, and keeps one player back to cover the goal. Its options are aimbot, forced pass, chase free ball and defence radius.
 
-Requires Pyla 1.1.x. Not affiliated with Supercell: use at your own risk.
+## Check it
 
-## Check
+The playstyle runs with Pyla's empty `__builtins__` and only the engine helpers. The harness reproduces that environment:
 
-The playstyle runs with Pyla's empty `__builtins__` and only the engine
-helpers; a `NameError` makes the bot stand still. The harness reproduces that
-environment:
+```bash
+python check_env.py
+python fuzz_env.py 200 --seed 7
+python replay_logs.py
+```
 
-    python check_env.py      # 29 named scenarios, each must move
-    python fuzz_env.py 200 --seed 7   # 200 hostile states, fixed seed
-    python replay_logs.py    # local match logs, when you have them
-    python replay_logs.py --list logs/before.jsonl.gz,logs/after.jsonl.gz  # same matches, before/after
+`check_env.py` runs 29 named scenarios and requires every one to return a move. `fuzz_env.py` runs hostile states with a fixed seed. `replay_logs.py` measures local match logs; pass `--list logs/before.jsonl.gz,logs/after.jsonl.gz` to compare two files. Set `PYLA_MATCH_LOGS` when the logs are not in Pyla's default Windows folder.
 
-`replay_logs.py` exits `0` when every log produced a measurement, `1` when a
-log is unreadable or has no match frames, and `2` for a bad `--list` argument
-or a missing path. CI runs `check_env.py`, the fixed-seed fuzz and the CLI
-exit-code tests on every push. A full replay still needs local Pyla
-match logs, so it is not a CI gate.
-Point `PYLA_MATCH_LOGS` at the log directory when it is not the default
-Windows path; `replay_logs.py` then reads the same logs without an edit.
+The Windows executable runs the same three checks without Python:
 
-## Windows harness download
+```powershell
+pyla-harness.exe check
+pyla-harness.exe fuzz 200 --seed 7
+pyla-harness.exe replay --list logs\before.jsonl.gz,logs\after.jsonl.gz
+```
 
-GitHub Releases carries `pyla-harness.exe` and
-`pyla-harness-*-windows-x64.zip`, plus `SHA256SUMS.txt`. The executable is the
-three harness commands in one file and needs no Python:
+It is unsigned, so SmartScreen may warn. The `.pyla` file is still the playstyle you install in PylaAI; the executable only runs the checks and the replay.
 
-    pyla-harness.exe check
-    pyla-harness.exe fuzz 200 --seed 7
-    pyla-harness.exe replay --list logs\before.jsonl.gz,logs\after.jsonl.gz
+## What it does not do
 
-`check` and `fuzz` use the bundled `ball_hawk.pyla`. `replay` reads match logs
-from `PYLA_MATCH_LOGS` or Pyla's default log folder. The `.pyla` file is still
-the playstyle you install in PylaAI; the executable only runs the checks and
-the replay. It is unsigned, so Windows SmartScreen may warn; verify the
-download against `SHA256SUMS.txt`.
+- It does not include PylaAI or a game client. PylaAI 1.1.x is required.
+- It does not run without local match logs for replay. The fixed-seed check and fuzz do not need logs.
+- It is not affiliated with Supercell or PylaAI.
 
-### Upgrade and rollback
-
-The harness keeps no settings or history. Replace `pyla-harness.exe` (or unzip
-the newer archive into the same folder) and keep using it; the installed
-`ball_hawk.pyla` is a separate file in PylaAI and is not touched. To roll back,
-keep the previous executable or download the previous release. Reinstall the
-older `.pyla` only if you also want the old playstyle behavior.
-
-## License
-
-MIT. See [LICENSE](LICENSE). PylaAI is a separate project with its
-own terms; this playstyle is not affiliated with Supercell.
+Using automation in Brawl Stars can get the account banned. Use an account you are willing to lose.
