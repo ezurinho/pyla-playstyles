@@ -24,6 +24,8 @@ jobs:
         run: python tools/check_english.py
       - name: Compile the harness tools
         run: python -m py_compile check_env.py fuzz_env.py replay_logs.py tests/test_cli.py tests/test_replay_logs.py
+      - name: Check the README against the CLI
+        run: python tools/check_readme_cli.py
       - name: Run the 29 scenarios
         run: python check_env.py
       - name: Fuzz the playstyle
