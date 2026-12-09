@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - name: Check the user-facing copy is English
+      - name: Check the copied text, the tools and the playstyle are English
         run: python tools/check_english.py
       - name: Compile the harness tools
         run: python -m py_compile check_env.py fuzz_env.py replay_logs.py tests/test_cli.py tests/test_replay_logs.py
@@ -44,10 +44,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Un SHA y su comentario son una sola afirmacion: el script compara las
-      # etiquetas de todo el repositorio y falla si el mismo commit tiene dos.
-      # Un workflow roto no falla: no corre, y el verde del resto tapa que esa
-      # mitad nunca se ejecuto. actionlint lee el YAML y lo pone en rojo.
+      # A SHA and its comment are one claim: the script compares the tags of
+      # the whole repository and fails when one commit carries two.
+      # A broken workflow does not fail: it does not run, and the green of the
+      # rest hides that this half never ran. actionlint reads the YAML and
+      # turns it red.
       - uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2
         with:
           version: 1.7.12

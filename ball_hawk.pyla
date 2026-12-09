@@ -82,9 +82,9 @@ try:
     must_hold = must_brawler_hold_attack(_name, brawlers_info)
 except:
     must_hold = False
-# Un brawler nuevo, o un helper que falla, pueden devolver None o una lista
-# corta. Desempaquetar eso mataba el frame antes de llegar a los valores por
-# defecto de abajo, que existen justo para ese caso.
+# A new brawler, or a helper that fails, can answer None or a short list.
+# Unpacking that killed the frame before it reached the defaults below, which
+# exist for exactly that case.
 try:
     _ranges = get_brawler_range(_name)
     safe_range, attack_range, super_range = (
