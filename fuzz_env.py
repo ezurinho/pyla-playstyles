@@ -248,6 +248,8 @@ def main(argv=None):
         help="First seed (default: 1000).",
     )
     args = parser.parse_args(argv)
+    if args.iterations < 1:
+        parser.error("iterations must be at least 1")
     iterations = args.iterations
     seed_base = args.seed
 

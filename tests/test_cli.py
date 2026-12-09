@@ -19,6 +19,13 @@ def run(script, *args):
     )
 
 
+class FuzzCliTest(unittest.TestCase):
+    def test_a_negative_iteration_count_exits_two(self):
+        result = run("fuzz_env.py", "-1")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("at least 1", result.stderr)
+
+
 class CheckEnvCliTest(unittest.TestCase):
     def test_help_exits_zero(self):
         result = run("check_env.py", "--help")
