@@ -484,10 +484,18 @@ def main(argv):
     if args.paths is not None:
         # Fixed list, so a before/after comparison runs on the same matches.
         files = [p.strip() for p in args.paths.split(",") if p.strip()]
-        missing = [p for p in files if not os.path.isfile(p)]
-        if missing:
-            for p in missing:
+        problems = False
+        for p in files:
+            if os.path.isdir(p):
+                print(
+                    "not a file: %s (pass the .jsonl.gz files inside the folder, not the folder)" % p,
+                    file=sys.stderr,
+                )
+                problems = True
+            elif not os.path.isfile(p):
                 print("missing log: %s (check the path after --list)" % p, file=sys.stderr)
+                problems = True
+        if problems:
             return 2
         if not files:
             print("error: --list needs at least one comma-separated log path", file=sys.stderr)

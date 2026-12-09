@@ -119,6 +119,18 @@ class ReplayListCountTest(unittest.TestCase):
         self.assertNotIn("count must be at least 1", result.stderr)
 
 
+class ReplayListFolderTest(unittest.TestCase):
+    def test_a_folder_says_it_is_not_a_file(self):
+        # A user reads "missing" as a typo in the path, but the folder exists:
+        # --list takes the .jsonl.gz files, not the folder that holds them.
+        with tempfile.TemporaryDirectory() as tmp:
+            result = run("replay_logs.py", "1", "--list", tmp)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("not a file", result.stderr)
+        self.assertIn("folder", result.stderr)
+        self.assertNotIn("missing log", result.stderr)
+
+
 class ReplayListSpacingTest(unittest.TestCase):
     def test_spaces_after_the_commas_are_not_part_of_the_path(self):
         result = run("replay_logs.py", "--list", "first.jsonl.gz, second.jsonl.gz")
