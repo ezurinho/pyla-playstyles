@@ -72,3 +72,56 @@ jobs:
             smoke/check.out.txt
             smoke/fuzz.out.txt
           if-no-files-found: warn
+
+  release-e2e:
+    # No checkout: the standalone exe must work in an empty folder.
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download the published release into a fresh folder
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP "pyla-release-e2e"
+          Remove-Item $root -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force $root | Out-Null
+          gh release download --repo "${{ github.repository }}" --dir $root
+          $tag = gh release view --repo "${{ github.repository }}" --json tagName --jq .tagName
+          if (-not $tag) { throw "no published release found" }
+          $version = $tag.TrimStart("v")
+          $sums = @{}
+          Get-Content (Join-Path $root "SHA256SUMS.txt") | ForEach-Object {
+            if ($_ -match '^([0-9a-fA-F]{64})\s+\*?(.+?)\s*$') { $sums[$Matches[2]] = $Matches[1].ToLower() }
+          }
+          foreach ($name in @("pyla-harness.exe", "pyla-harness-$version-windows-x64.zip", "RELEASE_NOTES.txt", "README.md", "CHANGELOG.md", "LICENSE")) {
+            if (-not $sums.ContainsKey($name)) { throw "SHA256SUMS.txt does not list $name" }
+            $actual = (Get-FileHash (Join-Path $root $name) -Algorithm SHA256).Hash.ToLower()
+            if ($actual -ne $sums[$name]) { throw "$name does not match SHA256SUMS.txt" }
+          }
+          $app = Join-Path $root "app"
+          New-Item -ItemType Directory -Force $app | Out-Null
+          Copy-Item (Join-Path $root "pyla-harness.exe") (Join-Path $app "pyla-harness.exe")
+          $exe = Join-Path $app "pyla-harness.exe"
+          if ((Get-ChildItem $app).Count -ne 1) { throw "the e2e folder must contain only the released exe" }
+          $printed = & $exe --version
+          if ($LASTEXITCODE -ne 0 -or $printed -notmatch [regex]::Escape($version)) {
+            throw "the released exe did not report $version: $printed"
+          }
+          Push-Location $app
+          try {
+            & $exe check *> (Join-Path $app "check.out.txt")
+            if ($LASTEXITCODE -ne 0) { throw "the released exe check exited $LASTEXITCODE" }
+            $check = Get-Content (Join-Path $app "check.out.txt") -Raw
+            if ($check -notmatch "result: 29/29 scenarios returned a valid move") {
+              throw "the released exe did not run all 29 scenarios: $check"
+            }
+            & $exe fuzz 20 --seed 7 *> (Join-Path $app "fuzz.out.txt")
+            if ($LASTEXITCODE -ne 0) { throw "the released exe fuzz exited $LASTEXITCODE" }
+            $fuzz = Get-Content (Join-Path $app "fuzz.out.txt") -Raw
+            if ($fuzz -notmatch "OK, no exceptions and no invalid movements") {
+              throw "the released exe fuzz did not finish cleanly: $fuzz"
+            }
+          } finally { Pop-Location }
+          Write-Output "release e2e: $printed; check 29/29; fuzz 20 clean; no source or config"
