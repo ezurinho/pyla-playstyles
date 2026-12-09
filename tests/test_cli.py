@@ -108,8 +108,17 @@ class HarnessCliTest(unittest.TestCase):
     def test_version_exits_zero(self):
         result = run("pyla_harness.py", "--version")
         self.assertEqual(result.returncode, 0)
-        self.assertIn("pyla-harness 0.1.9", result.stdout)
+        self.assertIn("pyla-harness 0.1.10", result.stdout)
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReplayListSpacingTest(unittest.TestCase):
+    def test_spaces_after_the_commas_are_not_part_of_the_path(self):
+        result = run("replay_logs.py", "--list", "first.jsonl.gz, second.jsonl.gz")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("missing log: first.jsonl.gz", result.stderr)
+        self.assertIn("missing log: second.jsonl.gz", result.stderr)
+        self.assertNotIn("missing log:  second", result.stderr)

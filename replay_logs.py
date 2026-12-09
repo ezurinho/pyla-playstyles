@@ -454,7 +454,7 @@ def main(argv):
 
     if args.paths is not None:
         # Fixed list, so a before/after comparison runs on the same matches.
-        files = [p for p in args.paths.split(",") if p]
+        files = [p.strip() for p in args.paths.split(",") if p.strip()]
         missing = [p for p in files if not os.path.isfile(p)]
         if missing:
             for p in missing:
