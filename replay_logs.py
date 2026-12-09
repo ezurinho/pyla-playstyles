@@ -26,10 +26,23 @@ import sys
 import check_env
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LOG_DIR = os.environ.get(
-    "PYLA_MATCH_LOGS",
-    "C:/Games/jsjsjsjs/brawl stars/pyla-stable-v1.1/cfgs_and_internal/match_logs/default",
+WINDOWS_LOG_DIR = (
+    "C:/Games/jsjsjsjs/brawl stars/pyla-stable-v1.1/cfgs_and_internal/"
+    "match_logs/default"
 )
+
+
+def _default_log_dir():
+    """The author's Windows path is not a default on Linux or macOS."""
+    override = os.environ.get("PYLA_MATCH_LOGS")
+    if override:
+        return override
+    if os.name == "nt":
+        return WINDOWS_LOG_DIR
+    return os.path.join(os.path.expanduser("~"), "pyla", "match_logs")
+
+
+LOG_DIR = _default_log_dir()
 TILE = 36.0
 
 

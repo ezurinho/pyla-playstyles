@@ -19,6 +19,20 @@ def run(script, *args):
     )
 
 
+class ReplayDefaultDirTest(unittest.TestCase):
+    def test_the_default_log_folder_is_not_a_windows_path_here(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(os.environ, HOME=tmp, USERPROFILE=tmp)
+            env.pop("PYLA_MATCH_LOGS", None)
+            result = subprocess.run(
+                [sys.executable, "replay_logs.py"], cwd=ROOT,
+                capture_output=True, text=True, check=False, env=env,
+            )
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn("C:/Games", result.stderr)
+        self.assertIn(tmp, result.stderr)
+
+
 class FuzzCliTest(unittest.TestCase):
     def test_a_negative_iteration_count_exits_two(self):
         result = run("fuzz_env.py", "-1")
@@ -91,7 +105,7 @@ class HarnessCliTest(unittest.TestCase):
     def test_version_exits_zero(self):
         result = run("pyla_harness.py", "--version")
         self.assertEqual(result.returncode, 0)
-        self.assertIn("pyla-harness 0.1.7", result.stdout)
+        self.assertIn("pyla-harness 0.1.8", result.stdout)
 
 
 if __name__ == "__main__":
