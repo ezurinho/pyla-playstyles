@@ -1,0 +1,48 @@
+name: Windows console smoke
+
+# Pyla has no desktop UI. This job launches the released pyla-harness.exe in a
+# console window, gives the fuzzer time to print, and captures that console. It
+# fails when no window appears or the capture is a flat colour.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download and expand the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force smoke, smoke/app | Out-Null
+          gh release download --pattern "pyla-harness-*-windows-x64.zip" --dir smoke
+          $zip = Get-ChildItem "smoke/pyla-harness-*-windows-x64.zip" | Select-Object -First 1
+          if (-not $zip) { throw "the release zip was not downloaded" }
+          Expand-Archive $zip.FullName "smoke/app" -Force
+          foreach ($name in @("pyla-harness.exe", "ball_hawk.pyla")) {
+            if (-not (Test-Path (Join-Path "smoke/app" $name))) { throw "the zip is missing $name" }
+          }
+      - name: Start pyla-harness.exe in a console and capture it
+        shell: pwsh
+        run: |
+          ./tools/window-smoke.ps1 -Exe "$PWD/smoke/app/pyla-harness.exe" `
+            -Arguments "fuzz 200000 --seed 7" -ConsoleApp -ConsoleTitle "Pyla smoke" `
+            -WorkingDirectory "$PWD/smoke/app" -SettleSeconds 6 `
+            -Out "smoke/window-smoke.png" -TimeoutSeconds 60
+      - name: Keep the screenshot
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pyla-window
+          path: |
+            smoke/window-smoke.png
+            smoke/window-smoke.json
+          if-no-files-found: warn
