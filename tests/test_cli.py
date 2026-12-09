@@ -50,6 +50,16 @@ class CheckEnvCliTest(unittest.TestCase):
         self.assertNotIn("Traceback", result.stderr)
 
 
+class ReplayCliTest(unittest.TestCase):
+    def test_a_non_positive_count_exits_two(self):
+        for count in ("0", "-2"):
+            with self.subTest(count=count):
+                result = run("replay_logs.py", count)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("at least 1", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+
+
 class FuzzEnvCliTest(unittest.TestCase):
     def test_help_exits_zero_without_running_the_fuzzer(self):
         result = run("fuzz_env.py", "--help")
@@ -74,7 +84,7 @@ class HarnessCliTest(unittest.TestCase):
     def test_version_exits_zero(self):
         result = run("pyla_harness.py", "--version")
         self.assertEqual(result.returncode, 0)
-        self.assertIn("pyla-harness 0.1.5", result.stdout)
+        self.assertIn("pyla-harness 0.1.6", result.stdout)
 
 
 if __name__ == "__main__":

@@ -415,6 +415,8 @@ def main(argv):
     except SystemExit as exc:
         return int(exc.code or 0)
     count = args.count
+    if count < 1:
+        parser.error("count must be at least 1")
     here = HERE
     try:
         with open(os.path.join(here, "ball_hawk.pyla"), encoding="utf-8") as fh:
