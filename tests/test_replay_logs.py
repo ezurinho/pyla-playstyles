@@ -3,6 +3,7 @@
 import contextlib
 import gzip
 import io
+import json
 import os
 import sys
 import tempfile
@@ -57,6 +58,18 @@ class ReplayExitTest(unittest.TestCase):
             code, _out, err = self.run_main(["--list", path])
         self.assertEqual(code, 1)
         self.assertIn("no match frames", err)
+        self.assertIn("malformed", err)
+        self.assertNotIn("Traceback", err)
+
+    def test_a_non_text_brawler_is_malformed_not_a_crash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "bad-brawler.jsonl.gz")
+            with gzip.open(path, "wt", encoding="utf-8") as handle:
+                handle.write(json.dumps({"det": {"players": []},
+                                         "state": "match",
+                                         "_brawler": ["bull"]}) + "\n")
+            code, _out, err = self.run_main(["--list", path])
+        self.assertEqual(code, 1)
         self.assertIn("malformed", err)
         self.assertNotIn("Traceback", err)
 

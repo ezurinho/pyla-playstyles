@@ -284,7 +284,13 @@ def replay(path, code, info_by_brawler):
                 continue
             if "det" not in o or o.get("state") != "match":
                 continue
-            brawler = o.get("_brawler") or brawler
+            raw_brawler = o.get("_brawler")
+            if raw_brawler is not None and not isinstance(raw_brawler, str):
+                malformed += 1
+                if first_bad is None:
+                    first_bad = "line %d: _brawler is not text" % line_no
+                continue
+            brawler = raw_brawler or brawler
             o["_brawler"] = brawler
             o["_brawler_info"] = info_by_brawler.get(brawler) or {}
             idx += 1
