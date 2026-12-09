@@ -33,6 +33,20 @@ def help_text(script: str) -> str:
     return result.stdout + result.stderr
 
 
+def command_problems(text: str) -> list[str]:
+    """Flags after a script name must belong to that script, not to any script."""
+    problems = []
+    for line in text.splitlines():
+        match = re.match(r"python ([a-z_]+\.py)(.*)", line)
+        if not match:
+            continue
+        script, rest = match.group(1), match.group(2)
+        accepted = set(FLAG.findall(help_text(script)))
+        for flag in sorted(set(FLAG.findall(rest)) - accepted):
+            problems.append("%s: %s" % (script, flag))
+    return problems
+
+
 class ReadmeCommandsTest(unittest.TestCase):
     def test_every_python_script_named_in_the_readme_exists(self):
         named = set(re.findall(r"python ([a-z_]+\.py)", readme()))
@@ -46,6 +60,13 @@ class ReadmeCommandsTest(unittest.TestCase):
             accepted |= set(FLAG.findall(help_text(script)))
         missing = sorted(wanted - accepted)
         self.assertEqual(missing, [], "README names flags no script accepts: %s" % missing)
+
+    def test_a_flag_belongs_to_the_script_on_its_line(self):
+        # `--seed` is a fuzz flag, so it must not be accepted after check_env.
+        self.assertEqual(command_problems("python check_env.py --seed 7"),
+                         ["check_env.py: --seed"])
+        self.assertEqual(command_problems("python fuzz_env.py 200 --seed 7"), [])
+        self.assertEqual(command_problems(readme()), [])
 
     def test_the_log_folder_variable_named_in_the_readme_is_read(self):
         with open(os.path.join(ROOT, "replay_logs.py"), encoding="utf-8") as handle:
