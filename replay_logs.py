@@ -255,7 +255,7 @@ def build_ctx(frame, persistent, shots, abilities=(0, 0)):
 def replay(path, code, info_by_brawler):
     brawler = "bull"
     persistent = {}
-    frames = still = exceptions = 0
+    frames = still = exceptions = invalid = 0
     malformed = 0
     first_bad = None
     chased = chased_total = 0
@@ -343,7 +343,9 @@ def replay(path, code, info_by_brawler):
                 gadget_ready_since = None
                 gadget_free_at = clock.t + GADGET_RECHARGE
             mv = g.get("movement")
-            if not (isinstance(mv, (tuple, list)) and len(mv) == 2):
+            if not (isinstance(mv, (tuple, list)) and len(mv) == 2
+                    and all(isinstance(value, (int, float)) for value in mv)):
+                invalid += 1
                 continue
             if abs(mv[0]) < 1.0 and abs(mv[1]) < 1.0:
                 still += 1
@@ -407,6 +409,7 @@ def replay(path, code, info_by_brawler):
         "brawler": brawler,
         "frames": frames,
         "still": still,
+        "invalid": invalid,
         "exceptions": exceptions,
         "malformed": malformed,
         "first_bad": first_bad,
@@ -498,8 +501,8 @@ def main(argv):
         )
         return 1
 
-    print("%-34s %7s %7s %6s %10s" % ("log", "frames", "still", "exc", "free ball"))
-    total = {"frames": 0, "still": 0, "exceptions": 0, "chased": 0, "chased_total": 0,
+    print("%-34s %7s %7s %6s %8s %10s" % ("log", "frames", "still", "exc", "invalid", "free ball"))
+    total = {"frames": 0, "still": 0, "invalid": 0, "exceptions": 0, "chased": 0, "chased_total": 0,
              "shots": 0, "supers": 0, "gadgets": 0, "super_wait": 0.0, "super_n": 0,
              "gadget_wait": 0.0, "gadget_n": 0}
     total_reasons = {}
@@ -526,17 +529,22 @@ def main(argv):
         if r["malformed"]:
             print("warning: %d malformed line(s) in %s; first at %s" % (
                 r["malformed"], path, r["first_bad"]), file=sys.stderr)
+        if r["invalid"]:
+            print("warning: %d frame(s) in %s returned no numeric movement pair" % (
+                r["invalid"], path), file=sys.stderr)
+            failed = True
         chase = "%.0f%%" % (100.0 * r["chased"] / r["chased_total"]) if r["chased_total"] else "-"
-        print("%-34s %7d %6d%% %6d %10s" % (
+        print("%-34s %7d %6d%% %6d %8d %10s" % (
             os.path.basename(path)[:34], r["frames"],
-            round(100.0 * r["still"] / max(1, r["frames"])), r["exceptions"], chase))
+            round(100.0 * r["still"] / max(1, r["frames"])), r["exceptions"],
+            r["invalid"], chase))
 
     print()
     chased = ("%d%% (%d cases)" % (round(100.0 * total["chased"] / total["chased_total"]), total["chased_total"])
               if total["chased_total"] else "- (0 cases)")
-    print("total: %d frames | still %d%% | exceptions %d | chases free ball %s" % (
+    print("total: %d frames | still %d%% | exceptions %d | invalid %d | chases free ball %s" % (
         total["frames"], round(100.0 * total["still"] / max(1, total["frames"])),
-        total["exceptions"], chased))
+        total["exceptions"], total["invalid"], chased))
     super_wait = "%d s" % round(total["super_wait"] / total["super_n"]) if total["super_n"] else "-"
     gadget_wait = "%d s" % round(total["gadget_wait"] / total["gadget_n"]) if total["gadget_n"] else "-"
     print("attacks %d | supers %d (mean wait %s) | gadgets %d (%s)" % (

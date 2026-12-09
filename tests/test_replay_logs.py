@@ -85,6 +85,21 @@ class ReplayExitTest(unittest.TestCase):
         self.assertIn("det.player", err)
         self.assertNotIn("Traceback", err)
 
+    def test_a_missing_or_non_numeric_movement_is_invalid_not_skipped(self):
+        for body in ("movement = None\n", "movement = ('fast', 2)\n"):
+            with self.subTest(body=body), tempfile.TemporaryDirectory() as tmp:
+                path = os.path.join(tmp, "valid.jsonl.gz")
+                with gzip.open(path, "wt", encoding="utf-8") as handle:
+                    handle.write(json.dumps({
+                        "det": {"player": [[0, 0, 10, 10]]},
+                        "state": "match", "walls": [],
+                        "elements_view": {"ball": []},
+                    }) + "\n")
+                result = replay_logs.replay(path, compile(body, "<test>", "exec"), {})
+            self.assertEqual(result["frames"], 1)
+            self.assertEqual(result["invalid"], 1)
+            self.assertEqual(result["exceptions"], 0)
+
     def test_a_log_with_no_match_frames_exits_one(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "empty-state.jsonl.gz")
