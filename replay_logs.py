@@ -142,6 +142,8 @@ STATIC_CONTEXT = {
 
 def build_ctx(frame, persistent, shots, abilities=(0, 0)):
     det = frame.get("det") or {}
+    if not isinstance(det, dict):
+        raise ValueError("det is not an object")
     player = (det.get("player") or [None])[0]
     if not player:
         return None
