@@ -34,6 +34,26 @@ jobs:
           foreach ($name in @("pyla-harness.exe", "ball_hawk.pyla")) {
             if (-not (Test-Path (Join-Path "smoke/app" $name))) { throw "the zip is missing $name" }
           }
+      - name: Run the checks and the fuzzer, then assert their results
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path "smoke/app/pyla-harness.exe").Path
+          Push-Location "smoke/app"
+          try {
+            & $exe check *> "$PWD/../check.out.txt"
+            if ($LASTEXITCODE -ne 0) { throw "pyla-harness.exe check exited $LASTEXITCODE" }
+            $check = Get-Content "$PWD/../check.out.txt" -Raw
+            if ($check -notmatch "result: 29/29 scenarios returned a valid move") {
+              throw "pyla check did not report 29/29 valid moves: $check"
+            }
+            & $exe fuzz 20 --seed 7 *> "$PWD/../fuzz.out.txt"
+            if ($LASTEXITCODE -ne 0) { throw "pyla-harness.exe fuzz exited $LASTEXITCODE" }
+            $fuzz = Get-Content "$PWD/../fuzz.out.txt" -Raw
+            if ($fuzz -notmatch "OK, no exceptions and no invalid movements") {
+              throw "pyla fuzz did not report a clean result: $fuzz"
+            }
+            Write-Output "workload: check 29/29 valid; fuzz 20 clean"
+          } finally { Pop-Location }
       - name: Start pyla-harness.exe in a console and capture it
         shell: pwsh
         run: |
@@ -41,7 +61,7 @@ jobs:
             -Arguments "--help & echo. & pyla-harness.exe check" -ConsoleApp -ConsoleTitle "Pyla smoke" `
             -WorkingDirectory "$PWD/smoke/app" -SettleSeconds 20 `
             -Out "smoke/window-smoke.png" -TimeoutSeconds 60
-      - name: Keep the screenshot
+      - name: Keep the evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -49,4 +69,6 @@ jobs:
           path: |
             smoke/window-smoke.png
             smoke/window-smoke.json
+            smoke/check.out.txt
+            smoke/fuzz.out.txt
           if-no-files-found: warn
