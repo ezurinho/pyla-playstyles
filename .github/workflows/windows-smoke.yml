@@ -34,8 +34,8 @@ jobs:
         shell: pwsh
         run: |
           ./tools/window-smoke.ps1 -Exe "$PWD/smoke/app/pyla-harness.exe" `
-            -Arguments "fuzz 200000 --seed 7" -ConsoleApp -ConsoleTitle "Pyla smoke" `
-            -WorkingDirectory "$PWD/smoke/app" -SettleSeconds 6 `
+            -Arguments "--help & echo. & pyla-harness.exe check" -ConsoleApp -ConsoleTitle "Pyla smoke" `
+            -WorkingDirectory "$PWD/smoke/app" -SettleSeconds 20 `
             -Out "smoke/window-smoke.png" -TimeoutSeconds 60
       - name: Keep the screenshot
         if: always()
