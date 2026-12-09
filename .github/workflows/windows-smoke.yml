@@ -107,7 +107,7 @@ jobs:
           if ((Get-ChildItem $app).Count -ne 1) { throw "the e2e folder must contain only the released exe" }
           $printed = & $exe --version
           if ($LASTEXITCODE -ne 0 -or $printed -notmatch [regex]::Escape($version)) {
-            throw "the released exe did not report $version: $printed"
+            throw "the released exe did not report ${version}: $printed"
           }
           Push-Location $app
           try {
