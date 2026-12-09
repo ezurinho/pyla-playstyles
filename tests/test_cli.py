@@ -108,11 +108,19 @@ class HarnessCliTest(unittest.TestCase):
     def test_version_exits_zero(self):
         result = run("pyla_harness.py", "--version")
         self.assertEqual(result.returncode, 0)
-        self.assertIn("pyla-harness 0.1.10", result.stdout)
+        self.assertIn("pyla-harness 0.1.11", result.stdout)
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReplayListCountTest(unittest.TestCase):
+    def test_count_is_ignored_when_a_list_is_given(self):
+        result = run("replay_logs.py", "0", "--list", "missing.jsonl.gz")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("missing log: missing.jsonl.gz", result.stderr)
+        self.assertNotIn("count must be at least 1", result.stderr)
 
 
 class ReplayListSpacingTest(unittest.TestCase):

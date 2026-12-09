@@ -428,7 +428,9 @@ def main(argv):
     except SystemExit as exc:
         return int(exc.code or 0)
     count = args.count
-    if count < 1:
+    # With --list the positional count selects nothing: the list is the whole
+    # input. Rejecting 0 there blocked a valid run on an argument it ignores.
+    if args.paths is None and count < 1:
         parser.error("count must be at least 1")
     here = HERE
     try:
