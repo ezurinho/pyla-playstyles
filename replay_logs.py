@@ -145,6 +145,9 @@ def build_ctx(frame, persistent, shots, abilities=(0, 0)):
     player = (det.get("player") or [None])[0]
     if not player:
         return None
+    if not (isinstance(player, (list, tuple)) and len(player) >= 4
+            and all(isinstance(value, (int, float)) for value in player[:4])):
+        raise ValueError("det.player is not a box")
     enemies = det.get("enemy") or []
     mates = det.get("teammate") or []
     walls = frame.get("walls") or []
@@ -299,7 +302,13 @@ def replay(path, code, info_by_brawler):
                 super_ready_since = clock.t
             if abilities[0] and gadget_ready_since is None:
                 gadget_ready_since = clock.t
-            built = build_ctx(o, persistent, shots, abilities)
+            try:
+                built = build_ctx(o, persistent, shots, abilities)
+            except (TypeError, ValueError, IndexError, KeyError) as exc:
+                malformed += 1
+                if first_bad is None:
+                    first_bad = "line %d: %s" % (line_no, exc)
+                continue
             if built is None:
                 continue
             clock.t += 1.0 / 60.0

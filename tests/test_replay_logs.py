@@ -73,6 +73,18 @@ class ReplayExitTest(unittest.TestCase):
         self.assertIn("malformed", err)
         self.assertNotIn("Traceback", err)
 
+    def test_a_malformed_player_box_is_malformed_not_a_crash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "bad-player.jsonl.gz")
+            with gzip.open(path, "wt", encoding="utf-8") as handle:
+                handle.write(json.dumps({"det": {"player": [1]},
+                                         "state": "match"}) + "\n")
+            code, _out, err = self.run_main(["--list", path])
+        self.assertEqual(code, 1)
+        self.assertIn("malformed", err)
+        self.assertIn("det.player", err)
+        self.assertNotIn("Traceback", err)
+
     def test_a_log_with_no_match_frames_exits_one(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "empty-state.jsonl.gz")
