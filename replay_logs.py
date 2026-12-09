@@ -277,6 +277,11 @@ def replay(path, code, info_by_brawler):
                 if first_bad is None:
                     first_bad = "line %d: %s" % (line_no, (line.strip() or "<blank>")[:120])
                 continue
+            if not isinstance(o, dict):
+                malformed += 1
+                if first_bad is None:
+                    first_bad = "line %d: %s" % (line_no, line.strip()[:120])
+                continue
             if "det" not in o or o.get("state") != "match":
                 continue
             brawler = o.get("_brawler") or brawler
