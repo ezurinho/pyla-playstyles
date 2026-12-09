@@ -7,7 +7,7 @@ import check_env
 import fuzz_env
 import replay_logs
 
-VERSION = "0.1.6"
+VERSION = "0.1.7"
 
 
 def build_parser():
@@ -42,7 +42,9 @@ def main(argv=None):
     if args.command == "fuzz":
         return fuzz_env.main([str(args.iterations), "--seed", str(args.seed)])
     replay_argv = ["replay_logs.py", str(args.count)]
-    if args.paths:
+    # An empty --list is still a list: pass it through so replay_logs.py
+    # says what is wrong instead of falling back to the default folder.
+    if args.paths is not None:
         replay_argv += ["--list", args.paths]
     return replay_logs.main(replay_argv)
 

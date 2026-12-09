@@ -75,6 +75,13 @@ class FuzzEnvCliTest(unittest.TestCase):
 
 
 class HarnessCliTest(unittest.TestCase):
+    def test_an_empty_list_is_not_the_default_folder(self):
+        result = run("pyla_harness.py", "replay", "--list", "")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("at least one", result.stderr)
+        self.assertNotIn("PYLA_MATCH_LOGS", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
     def test_help_lists_the_three_commands(self):
         result = run("pyla_harness.py", "--help")
         self.assertEqual(result.returncode, 0)
@@ -84,7 +91,7 @@ class HarnessCliTest(unittest.TestCase):
     def test_version_exits_zero(self):
         result = run("pyla_harness.py", "--version")
         self.assertEqual(result.returncode, 0)
-        self.assertIn("pyla-harness 0.1.6", result.stdout)
+        self.assertIn("pyla-harness 0.1.7", result.stdout)
 
 
 if __name__ == "__main__":
