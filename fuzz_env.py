@@ -291,14 +291,21 @@ def main(argv=None):
             elif abs(mv[0]) < 1.0 and abs(mv[1]) < 1.0:
                 still += 1
 
+    moving = total - still
+    print("BALL HAWK / fuzz")
     print("%-12s %d" % ("iterations", iterations))
     print("%-12s %d" % ("frames", total))
     print("%-12s %d" % ("brawlers", len(pool)))
-    print("%-12s %d (%d%%)" % ("still", still, round(100.0 * still / max(1, total))))
+    print("-" * 72)
+    print("%-12s %d (%d%%)  %s" % ("moving", moving, round(100.0 * moving / max(1, total)),
+                                    "#" * round(28.0 * moving / max(1, total))))
+    print("%-12s %d (%d%%)  %s" % ("still", still, round(100.0 * still / max(1, total)),
+                                    "#" * round(28.0 * still / max(1, total))))
+    print("-" * 72)
     if not failures:
-        print("%-12s %s" % ("result", "OK, no exceptions and no invalid movements"))
+        print("RESULT: PASS / %d frames, no exceptions and no invalid movements" % total)
         return 0
-    print("FAILURES: %d unique" % len(failures))
+    print("RESULT: FAIL / %d unique" % len(failures))
     for msg, where in failures.items():
         seed, mode, px_build, brawler = where
         print("  %-60s seed=%d ball=%s px=%s brawler=%s" % (msg[:60], seed, mode, px_build, brawler))

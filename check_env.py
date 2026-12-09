@@ -382,7 +382,9 @@ def main(argv=None):
         parser.error("cannot read %s: %s" % (path, error))
 
     failures = 0
-    print("playstyle: %s" % path)
+    print("BALL HAWK / engine check")
+    print("playstyle   %s" % path)
+    print("-" * 72)
     print("%-24s %8s %10s %10s %6s  %s" % ("scenario", "frames", "still", "invalid", "kicks", "result"))
     for scenario in SCENARIOS:
         still = invalid = frames = kicks = 0
@@ -436,16 +438,16 @@ def main(argv=None):
                 errors.append("kick y=%d (expected sign %+d)" % (round(dy), sign))
         if errors:
             failures += 1
-            tail = errors[0]
+            tail = "FAIL  " + errors[0]
         else:
-            tail = "OK"
+            tail = "PASS"
         print("%-24s %8d %10d %10d %6d  %s" % (scenario, frames, still, invalid, kicks, tail))
 
-    print()
+    print("-" * 72)
     if failures:
-        print("FAILURES: %d scenario(s)" % failures)
+        print("RESULT: FAIL / %d of %d scenarios" % (failures, len(SCENARIOS)))
         return 1
-    print("result: %d/%d scenarios returned a valid move" % (len(SCENARIOS), len(SCENARIOS)))
+    print("RESULT: PASS / %d of %d scenarios returned a valid move" % (len(SCENARIOS), len(SCENARIOS)))
     return 0
 
 

@@ -509,6 +509,9 @@ def main(argv):
         )
         return 1
 
+    print("BALL HAWK / log replay")
+    print("logs        %d" % len(files))
+    print("-" * 72)
     print("%-34s %7s %7s %6s %8s %10s" % ("log", "frames", "still", "exc", "invalid", "free ball"))
     total = {"frames": 0, "still": 0, "invalid": 0, "exceptions": 0, "chased": 0, "chased_total": 0,
              "shots": 0, "supers": 0, "gadgets": 0, "super_wait": 0.0, "super_n": 0,
@@ -547,27 +550,33 @@ def main(argv):
             round(100.0 * r["still"] / max(1, r["frames"])), r["exceptions"],
             r["invalid"], chase))
 
-    print()
+    print("-" * 72)
     chased = ("%d%% (%d cases)" % (round(100.0 * total["chased"] / total["chased_total"]), total["chased_total"])
               if total["chased_total"] else "- (0 cases)")
-    print("total: %d frames | still %d%% | exceptions %d | invalid %d | chases free ball %s" % (
-        total["frames"], round(100.0 * total["still"] / max(1, total["frames"])),
-        total["exceptions"], total["invalid"], chased))
+    print("total       %d frames" % total["frames"])
+    print("still       %d%%" % round(100.0 * total["still"] / max(1, total["frames"])))
+    print("exceptions  %d" % total["exceptions"])
+    print("invalid     %d" % total["invalid"])
+    print("free ball   %s" % chased)
     super_wait = "%d s" % round(total["super_wait"] / total["super_n"]) if total["super_n"] else "-"
     gadget_wait = "%d s" % round(total["gadget_wait"] / total["gadget_n"]) if total["gadget_n"] else "-"
-    print("attacks %d | supers %d (mean wait %s) | gadgets %d (%s)" % (
+    print("attacks     %d | supers %d (mean wait %s) | gadgets %d (%s)" % (
         total["shots"], total["supers"], super_wait, total["gadgets"], gadget_wait))
-    print("  with a free ball farther than 3 tiles, what it was doing:")
+    print("-" * 72)
+    print("with a free ball farther than 3 tiles, what it was doing:")
     reasons = [(k, n) for k, n in total_reasons.items() if n]
     if reasons:
+        peak = max(n for _, n in reasons)
         for k, n in sorted(reasons, key=lambda item: -item[1]):
-            print("    %-16s %7d" % (k, n))
+            width = max(1, round(28.0 * n / peak))
+            print("  %-16s %5d  %s" % (k, n, "#" * width))
     else:
-        print("    no free-ball samples")
+        print("  no free-ball samples")
     for r in (last["samples"] if last else []):
         print("  other sample:", r)
     for e in all_errs[:5]:
         print("  error:", e)
+    print("RESULT: %s" % ("FAIL" if failed else "PASS"))
     return 1 if failed else 0
 
 
