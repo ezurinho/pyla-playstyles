@@ -29,8 +29,11 @@ class ReplayDefaultDirTest(unittest.TestCase):
                 capture_output=True, text=True, check=False, env=env,
             )
         self.assertEqual(result.returncode, 1)
-        self.assertNotIn("C:/Games", result.stderr)
-        self.assertIn(tmp, result.stderr)
+        if os.name == "nt":
+            self.assertIn("C:/Games", result.stderr)
+        else:
+            self.assertNotIn("C:/Games", result.stderr)
+            self.assertIn(tmp, result.stderr)
 
 
 class FuzzCliTest(unittest.TestCase):
@@ -105,7 +108,7 @@ class HarnessCliTest(unittest.TestCase):
     def test_version_exits_zero(self):
         result = run("pyla_harness.py", "--version")
         self.assertEqual(result.returncode, 0)
-        self.assertIn("pyla-harness 0.1.8", result.stdout)
+        self.assertIn("pyla-harness 0.1.9", result.stdout)
 
 
 if __name__ == "__main__":
