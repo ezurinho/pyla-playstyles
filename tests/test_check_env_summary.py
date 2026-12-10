@@ -67,7 +67,7 @@ class MovementSummary(unittest.TestCase):
             with contextlib.redirect_stdout(out):
                 check_env.main([moving, still])
         lines = out.getvalue().splitlines()
-        per_file = [row for row in lines if row.startswith("MOVEMENT ")]
+        per_file = [row for row in lines if row.startswith("MOVEMENT ") and ".pyla:" in row]
         self.assertEqual(len(per_file), 2, per_file)
         self.assertIn("MOVEMENT moving.pyla: 0 of 232 frames held position, 0 frames failed.", per_file)
         self.assertIn("MOVEMENT still.pyla: 232 of 232 frames held position, 0 frames failed.", per_file)
@@ -77,19 +77,26 @@ class MovementSummary(unittest.TestCase):
     def test_a_playstyle_with_no_kick_still_gets_a_line(self):
         code, out = self.run_check("movement = (1.0, 0.0)\n")
         self.assertEqual(code, 1, out.splitlines()[-1])
-        per_file = [row for row in out.splitlines() if row.startswith("MOVEMENT ")]
+        per_file = [row for row in out.splitlines() if row.startswith("MOVEMENT ") and ".pyla:" in row]
         self.assertEqual(len(per_file), 1, per_file)
         self.assertIn("probe.pyla: 0 of 232 frames held position, 0 frames failed", per_file[0])
 
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 
 class HeldSplit(unittest.TestCase):
     """A held frame is allowed in three scenarios and a stall in the rest."""
+
+    def run_check(self, body):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "probe.pyla")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("metadata\n")
+                fh.write(body)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = check_env.main([path])
+        return code, out.getvalue()
 
     def test_a_file_reports_allowed_and_refused_holds(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -108,3 +115,26 @@ class HeldSplit(unittest.TestCase):
         total = [row for row in lines if row.startswith("HELD:")][0]
         total_allowed, total_refused = (int(n) for n in re.findall(r"\d+", total))
         self.assertEqual((total_allowed, total_refused), (allowed, refused), total)
+
+    def test_each_scenario_splits_allowed_and_refused_holds(self):
+        """A held frame is allowed only where the engine answers None."""
+        _code, out = self.run_check("movement = (0.0, 0.0)\n")
+        allowed = [
+            row for row in out.splitlines()
+            if row.startswith("MOVEMENT engine_returns_none:")
+        ][0]
+        self.assertIn("8 held (8 allowed, 0 refused) of 8 frames", allowed)
+        refused = [
+            row for row in out.splitlines() if row.startswith("MOVEMENT ball_free:")
+        ][0]
+        self.assertIn("8 held (0 allowed, 8 refused) of 8 frames", refused)
+
+    def test_a_scenario_with_refused_holds_still_fails(self):
+        code, out = self.run_check("movement = (0.0, 0.0)\n")
+        self.assertEqual(code, 1, out.splitlines()[-1])
+        self.assertIn("ball_free", out)
+        self.assertIn("never moved in 8 frames", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

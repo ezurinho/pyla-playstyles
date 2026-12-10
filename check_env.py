@@ -474,6 +474,7 @@ def main(argv=None):
         allowed_file = 0
         refused_file = 0
         file_failures = 0
+        scenario_rows = []
         print("BALL HAWK / engine check")
         print("playstyle   %s" % path)
         print("-" * 72)
@@ -537,11 +538,19 @@ def main(argv=None):
             else:
                 tail = "PASS"
             print("%-24s %8d %10d %10d %6d  %s" % (scenario, frames, still, invalid, kicks, tail))
+            scenario_rows.append(
+                (scenario, frames, still, still if scenario in HOLD_OK else 0)
+            )
             still_file += still
             frames_file += frames
             failed_file += invalid
 
         print("-" * 72)
+        # The file line is a total; a reader also needs to know which scenario
+        # held, and whether the engine allowed it. A refused hold is a stall.
+        for scenario, frames, still, allowed in scenario_rows:
+            print("MOVEMENT %s: %d held (%d allowed, %d refused) of %d frames."
+                  % (scenario, still, allowed, still - allowed, frames))
         # One line per file. Two playstyles can be compared without reading
         # every scenario row, and a file with no kick scenario still gets one.
         print("MOVEMENT %s: %d of %d frames held position, %d frames failed."
