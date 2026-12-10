@@ -1,0 +1,45 @@
+"""The report must total how often the playstyle stood still."""
+
+import contextlib
+import io
+import os
+import re
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+import check_env  # noqa: E402
+
+
+class MovementSummary(unittest.TestCase):
+    def run_check(self, body):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "probe.pyla")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("metadata\n")
+                fh.write(body)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = check_env.main([path])
+        return code, out.getvalue()
+
+    def test_a_playstyle_that_never_moves_is_reported_as_still(self):
+        _code, out = self.run_check("movement = (0.0, 0.0)\n")
+        line = [row for row in out.splitlines() if row.startswith("MOVEMENT:")][0]
+        still, total = (int(n) for n in re.findall(r"\d+", line))
+        self.assertEqual(still, total, line)
+
+    def test_the_bundled_playstyle_moves(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            check_env.main([])
+        line = [row for row in out.getvalue().splitlines() if row.startswith("MOVEMENT:")][0]
+        still, total = (int(n) for n in re.findall(r"\d+", line))
+        self.assertLess(still, total, line)
+
+
+if __name__ == "__main__":
+    unittest.main()
