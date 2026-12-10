@@ -439,100 +439,121 @@ def table_gaps(scenarios=None):
 def main(argv=None):
     here = os.path.dirname(os.path.abspath(__file__))
     parser = argparse.ArgumentParser(
-        description="Run ball_hawk.pyla through the engine's sandbox and check its moves.",
+        description="Run one or more playstyles through the engine's sandbox and check their moves.",
     )
     parser.add_argument(
         "playstyle",
-        nargs="?",
-        default=os.path.join(here, "ball_hawk.pyla"),
-        help="Playstyle file to check (default: ball_hawk.pyla beside this script).",
+        nargs="*",
+        default=None,
+        help="Playstyle files to check (default: ball_hawk.pyla beside this script).",
     )
     args = parser.parse_args(argv)
-    path = args.playstyle
-    try:
-        with open(path, encoding="utf-8") as fh:
-            fh.readline()  # metadata header
-            body = fh.read()
-        code = compile(body, "<ball_hawk>", "exec")
-    except (OSError, UnicodeDecodeError, SyntaxError) as error:
-        parser.error("cannot read %s: %s" % (path, error))
+    paths = list(args.playstyle or [])
+    if not paths:
+        paths = [os.path.join(here, "ball_hawk.pyla")]
 
-    failures = 0
     still_total = 0
     frame_total = 0
     failed_total = 0
-    print("BALL HAWK / engine check")
-    print("playstyle   %s" % path)
-    print("-" * 72)
-    print("%-24s %8s %10s %10s %6s  %s" % ("scenario", "frames", "still", "invalid", "kicks", "result"))
-    for scenario in SCENARIOS:
-        still = invalid = frames = kicks = 0
-        last_attack = None
-        errors = []
-        persistent = {}
-        for _ in range(8):
-            ctx, calls = base_context(scenario)
-            # A scenario may seed persistent state (a hold timer, a cooldown);
-            # overwriting it with {} every frame made those scenarios test
-            # nothing at all.
-            if not persistent and ctx.get("persistent_data"):
-                persistent.update(ctx["persistent_data"])
-            ctx["persistent_data"] = persistent
-            g = dict(SAFE_GLOBALS)
-            g.update(ctx)
-            g["__builtins__"] = {}
-            frames += 1
-            try:
-                exec(code, g)
-            except Exception:
-                errors.append(traceback.format_exc().strip().splitlines()[-1])
-                invalid += 1
-                continue
-            mv = g.get("movement")
-            ok = valid_move(mv)
-            kicks += calls["attack"]
-            if calls.get("last") is not None:
-                last_attack = calls["last"]
-            if not ok:
-                invalid += 1
-                errors.append("movement=%r" % (mv,))
-            elif abs(mv[0]) < 1.0 and abs(mv[1]) < 1.0:
-                still += 1
-        want = EXPECT_KICKS.get(scenario)
-        if want is not None and kicks != want:
-            errors.append("kicks=%d (expected %d)" % (kicks, want))
-        sign = EXPECT_SIGN.get(scenario)
-        if sign is not None:
-            kw = last_attack[1] if last_attack else {}
-            dy = kw.get("y")
-            if dy is None:
-                errors.append("no kick with a direction")
-            elif (dy > 0) != (sign > 0) or abs(dy) < 1.0:
-                errors.append("kick y=%d (expected sign %+d)" % (round(dy), sign))
-        # A scenario is not a pass when the playstyle never moved: every rule
-        # in this file is about choosing a direction, and standing still
-        # dodges all of them.
-        if still == frames and scenario not in HOLD_OK:
-            errors.append("never moved in %d frames" % frames)
-        if errors:
-            failures += 1
-            tail = "FAIL  " + errors[0]
-        else:
-            tail = "PASS"
-        print("%-24s %8d %10d %10d %6d  %s" % (scenario, frames, still, invalid, kicks, tail))
-        still_total += still
-        frame_total += frames
-        failed_total += invalid
+    failures = 0
+    checked = 0
+    for path in paths:
+        try:
+            with open(path, encoding="utf-8") as fh:
+                fh.readline()  # metadata header
+                body = fh.read()
+            code = compile(body, "<ball_hawk>", "exec")
+        except (OSError, UnicodeDecodeError, SyntaxError) as error:
+            parser.error("cannot read %s: %s" % (path, error))
+
+        still_file = 0
+        frames_file = 0
+        failed_file = 0
+        file_failures = 0
+        print("BALL HAWK / engine check")
+        print("playstyle   %s" % path)
+        print("-" * 72)
+        print("%-24s %8s %10s %10s %6s  %s" % ("scenario", "frames", "still", "invalid", "kicks", "result"))
+        for scenario in SCENARIOS:
+            still = invalid = frames = kicks = 0
+            last_attack = None
+            errors = []
+            persistent = {}
+            for _ in range(8):
+                ctx, calls = base_context(scenario)
+                # A scenario may seed persistent state (a hold timer, a
+                # cooldown); overwriting it with {} every frame made those
+                # scenarios test nothing at all.
+                if not persistent and ctx.get("persistent_data"):
+                    persistent.update(ctx["persistent_data"])
+                ctx["persistent_data"] = persistent
+                g = dict(SAFE_GLOBALS)
+                g.update(ctx)
+                g["__builtins__"] = {}
+                frames += 1
+                try:
+                    exec(code, g)
+                except Exception:
+                    errors.append(traceback.format_exc().strip().splitlines()[-1])
+                    invalid += 1
+                    continue
+                mv = g.get("movement")
+                ok = valid_move(mv)
+                kicks += calls["attack"]
+                if calls.get("last") is not None:
+                    last_attack = calls["last"]
+                if not ok:
+                    invalid += 1
+                    errors.append("movement=%r" % (mv,))
+                elif abs(mv[0]) < 1.0 and abs(mv[1]) < 1.0:
+                    still += 1
+            want = EXPECT_KICKS.get(scenario)
+            if want is not None and kicks != want:
+                errors.append("kicks=%d (expected %d)" % (kicks, want))
+            sign = EXPECT_SIGN.get(scenario)
+            if sign is not None:
+                kw = last_attack[1] if last_attack else {}
+                dy = kw.get("y")
+                if dy is None:
+                    errors.append("no kick with a direction")
+                elif (dy > 0) != (sign > 0) or abs(dy) < 1.0:
+                    errors.append("kick y=%d (expected sign %+d)" % (round(dy), sign))
+            # A scenario is not a pass when the playstyle never moved: every
+            # rule in this file is about choosing a direction, and standing
+            # still dodges all of them.
+            if still == frames and scenario not in HOLD_OK:
+                errors.append("never moved in %d frames" % frames)
+            if errors:
+                file_failures += 1
+                tail = "FAIL  " + errors[0]
+            else:
+                tail = "PASS"
+            print("%-24s %8d %10d %10d %6d  %s" % (scenario, frames, still, invalid, kicks, tail))
+            still_file += still
+            frames_file += frames
+            failed_file += invalid
+
+        print("-" * 72)
+        # One line per file. Two playstyles can be compared without reading
+        # every scenario row, and a file with no kick scenario still gets one.
+        print("MOVEMENT %s: %d of %d frames held position, %d frames failed."
+              % (os.path.basename(path), still_file, frames_file, failed_file))
+        checked += len(SCENARIOS)
+        failures += file_failures
+        still_total += still_file
+        frame_total += frames_file
+        failed_total += failed_file
 
     print("-" * 72)
-    # The table shows a still count per scenario, but nothing totaled it: a
-    # playstyle that never moved looked the same as one that moved all game.
+    # The total across every file checked. The table shows a still count per
+    # scenario, but nothing totaled it: a playstyle that never moved looked the
+    # same as one that moved all game.
     print("MOVEMENT: %d of %d frames held position, %d frames failed."
           % (still_total, frame_total, failed_total))
     if failures:
-        print("RESULT: FAIL / %d of %d scenarios" % (failures, len(SCENARIOS)))
+        print("RESULT: FAIL / %d of %d scenarios" % (failures, checked))
         return 1
-    print("RESULT: PASS / %d of %d scenarios returned a valid move" % (len(SCENARIOS), len(SCENARIOS)))
+    print("RESULT: PASS / %d of %d scenarios returned a valid move" % (checked, checked))
     return 0
 
 
