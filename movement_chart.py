@@ -81,8 +81,8 @@ def render(rows, title="Movement by scenario"):
   .key { display: inline-block; width: 12px; height: 12px; margin: 0 6px 0 16px;
          vertical-align: -1px; }
   .key:first-child { margin-left: 0; }
-  .row { display: grid; grid-template-columns: 210px %dpx 260px;
-         gap: 12px; align-items: center; height: %dpx; }
+  .row { display: grid; grid-template-columns: 190px %dpx 1fr;
+         gap: 12px; align-items: center; min-height: %dpx; }
   .name { font-weight: 500; white-space: nowrap; overflow: hidden;
           text-overflow: ellipsis; }
   .track { width: %dpx; height: %dpx; background: #e8e8e8; display: flex; }
@@ -91,7 +91,7 @@ def render(rows, title="Movement by scenario"):
   .moved { background: %s; }
   .allowed { background: %s; }
   .refused { background: %s; }
-  .count { color: #333333; }
+  .count { color: #333333; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -107,7 +107,7 @@ grey held on purpose, red held when it should have moved.</p>
 </body>
 </html>
 """ % (
-        escape(title), TRACK_PX + 210 + 260 + 24, BAR_HEIGHT + 8,
+        escape(title), TRACK_PX, BAR_HEIGHT + 8,
         TRACK_PX, BAR_HEIGHT, BAR_HEIGHT,
         COLORS["moved"], COLORS["allowed"], COLORS["refused"],
         escape(title),
