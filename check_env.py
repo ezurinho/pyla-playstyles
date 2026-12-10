@@ -54,6 +54,21 @@ BULL = {
 }
 
 
+def valid_move(mv):
+    """A movement the engine can use as it is.
+
+    The joystick is a circle of radius MAX_JOY, not a square: (75, 75) points
+    past the rim and the engine clamps it, so the playstyle would steer at 45
+    degrees with full force instead of the direction it asked for. A bool is a
+    subclass of int in Python, so True used to pass as a valid axis.
+    """
+    if not isinstance(mv, (tuple, list)) or len(mv) != 2:
+        return False
+    if any(type(v) not in (int, float) for v in mv):
+        return False
+    return math.hypot(mv[0], mv[1]) <= MAX_JOY + 0.5
+
+
 def base_context(scenario):
     ctx = {
         "player_data": [600.0, 400.0, 680.0, 480.0],
@@ -410,13 +425,7 @@ def main(argv=None):
                 invalid += 1
                 continue
             mv = g.get("movement")
-            ok = (
-                isinstance(mv, (tuple, list))
-                and len(mv) == 2
-                and all(isinstance(v, (int, float)) for v in mv)
-                and abs(mv[0]) <= MAX_JOY + 0.5
-                and abs(mv[1]) <= MAX_JOY + 0.5
-            )
+            ok = valid_move(mv)
             kicks += calls["attack"]
             if calls.get("last") is not None:
                 last_attack = calls["last"]
