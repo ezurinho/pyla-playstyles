@@ -398,6 +398,7 @@ def main(argv=None):
     failures = 0
     still_total = 0
     frame_total = 0
+    failed_total = 0
     print("BALL HAWK / engine check")
     print("playstyle   %s" % path)
     print("-" * 72)
@@ -454,11 +455,13 @@ def main(argv=None):
         print("%-24s %8d %10d %10d %6d  %s" % (scenario, frames, still, invalid, kicks, tail))
         still_total += still
         frame_total += frames
+        failed_total += invalid
 
     print("-" * 72)
     # The table shows a still count per scenario, but nothing totaled it: a
     # playstyle that never moved looked the same as one that moved all game.
-    print("MOVEMENT: %d of %d frames held position." % (still_total, frame_total))
+    print("MOVEMENT: %d of %d frames held position, %d frames failed."
+          % (still_total, frame_total, failed_total))
     if failures:
         print("RESULT: FAIL / %d of %d scenarios" % (failures, len(SCENARIOS)))
         return 1

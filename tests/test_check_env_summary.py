@@ -29,16 +29,25 @@ class MovementSummary(unittest.TestCase):
     def test_a_playstyle_that_never_moves_is_reported_as_still(self):
         _code, out = self.run_check("movement = (0.0, 0.0)\n")
         line = [row for row in out.splitlines() if row.startswith("MOVEMENT:")][0]
-        still, total = (int(n) for n in re.findall(r"\d+", line))
+        still, total, failed = (int(n) for n in re.findall(r"\d+", line))
         self.assertEqual(still, total, line)
+        self.assertEqual(failed, 0, line)
 
     def test_the_bundled_playstyle_moves(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             check_env.main([])
         line = [row for row in out.getvalue().splitlines() if row.startswith("MOVEMENT:")][0]
-        still, total = (int(n) for n in re.findall(r"\d+", line))
+        still, total, failed = (int(n) for n in re.findall(r"\d+", line))
         self.assertLess(still, total, line)
+        self.assertEqual(failed, 0, line)
+
+    def test_a_playstyle_that_raises_is_not_counted_as_movement(self):
+        _code, out = self.run_check("x = 1 / 0\n")
+        line = [row for row in out.splitlines() if row.startswith("MOVEMENT:")][0]
+        still, total, failed = (int(n) for n in re.findall(r"\d+", line))
+        self.assertEqual(failed, total, line)
+        self.assertEqual(still, 0, line)
 
 
 if __name__ == "__main__":
