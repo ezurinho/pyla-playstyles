@@ -52,3 +52,8 @@ class MovementSummary(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_a_playstyle_that_never_moves_fails_a_rule_scenario(self):
+        code, out = self.run_check("movement = (0.0, 0.0)\n")
+        self.assertEqual(code, 1, out.splitlines()[-1])
+        self.assertIn("never moved", out)

@@ -352,6 +352,10 @@ SCENARIOS = [
 
 
 # Attack counts that carry meaning. A change here is a change of behaviour:
+# The engine answers None in these situations, so standing still is the correct
+# move and a movement floor must not fail them.
+HOLD_OK = {"engine_returns_none", "screen_to_joystick_none", "ball_far_and_none_helpers"}
+
 # 0 means "this situation must not produce a kick".
 EXPECT_KICKS = {
     "enemy_close": 8,
@@ -447,6 +451,11 @@ def main(argv=None):
                 errors.append("no kick with a direction")
             elif (dy > 0) != (sign > 0) or abs(dy) < 1.0:
                 errors.append("kick y=%d (expected sign %+d)" % (round(dy), sign))
+        # A scenario is not a pass when the playstyle never moved: every rule
+        # in this file is about choosing a direction, and standing still
+        # dodges all of them.
+        if still == frames and scenario not in HOLD_OK:
+            errors.append("never moved in %d frames" % frames)
         if errors:
             failures += 1
             tail = "FAIL  " + errors[0]
