@@ -48,12 +48,12 @@ class MovementSummary(unittest.TestCase):
         still, total, failed = (int(n) for n in re.findall(r"\d+", line))
         self.assertEqual(failed, total, line)
         self.assertEqual(still, 0, line)
+    def test_a_playstyle_that_never_moves_fails_a_rule_scenario(self):
+        code, out = self.run_check("movement = (0.0, 0.0)\n")
+        self.assertEqual(code, 1, out.splitlines()[-1])
+        self.assertIn("never moved", out)
 
 
 if __name__ == "__main__":
     unittest.main()
 
-    def test_a_playstyle_that_never_moves_fails_a_rule_scenario(self):
-        code, out = self.run_check("movement = (0.0, 0.0)\n")
-        self.assertEqual(code, 1, out.splitlines()[-1])
-        self.assertIn("never moved", out)
