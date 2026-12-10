@@ -16,6 +16,8 @@ import sys
 import time
 import traceback
 
+import movement_chart
+
 MAX_JOY = 75.0
 
 SAFE_GLOBALS = {
@@ -447,6 +449,12 @@ def main(argv=None):
         default=None,
         help="Playstyle files to check (default: ball_hawk.pyla beside this script).",
     )
+    parser.add_argument(
+        "--chart",
+        metavar="PATH",
+        default=None,
+        help="write a flat HTML chart of the per-scenario movement counts",
+    )
     args = parser.parse_args(argv)
     paths = list(args.playstyle or [])
     if not paths:
@@ -459,6 +467,7 @@ def main(argv=None):
     refused_total = 0
     failures = 0
     checked = 0
+    chart_rows = []
     for path in paths:
         try:
             with open(path, encoding="utf-8") as fh:
@@ -563,6 +572,13 @@ def main(argv=None):
         allowed_total += allowed_file
         refused_total += refused_file
         checked += len(SCENARIOS)
+        # The chart reads the same rows the MOVEMENT lines print: one source,
+        # so a bar cannot disagree with its line.
+        chart_rows.extend(
+            ((os.path.basename(path) + " · " + name) if len(paths) > 1 else name,
+             frames, still, allowed)
+            for name, frames, still, allowed in scenario_rows
+        )
         failures += file_failures
         still_total += still_file
         frame_total += frames_file
@@ -575,6 +591,9 @@ def main(argv=None):
     print("MOVEMENT: %d of %d frames held position, %d frames failed."
           % (still_total, frame_total, failed_total))
     print("HELD: allowed %d, refused %d." % (allowed_total, refused_total))
+    if args.chart:
+        movement_chart.write(args.chart, chart_rows)
+        print("CHART: %s" % args.chart)
     if failures:
         print("RESULT: FAIL / %d of %d scenarios" % (failures, checked))
         return 1

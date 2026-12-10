@@ -1,0 +1,121 @@
+"""Flat bar chart of the per-scenario movement counts.
+
+The chart reads the rows `check_env.py` already prints, so a bar cannot
+disagree with its MOVEMENT line. It writes one HTML file: no script, no
+images, no gradients. Each scenario gets one 600 px track split into moved,
+allowed hold and refused hold.
+"""
+from html import escape
+
+TRACK_PX = 600
+BAR_HEIGHT = 18
+COLORS = {
+    "moved": "#1f6f43",
+    "allowed": "#93a397",
+    "refused": "#b23a2b",
+}
+
+
+def geometry(frames, still, allowed, track=TRACK_PX):
+    """Widths in pixels for one row.
+
+    `still` counts frames with no movement. `allowed` counts the held frames
+    the engine allowed (the scenarios that answer None). The rest of the held
+    frames are refused, which is a stall. The three widths always add up to
+    the track, so rounding never draws a bar past its end.
+    """
+    frames = int(frames)
+    still = int(still)
+    allowed = int(allowed)
+    if frames <= 0:
+        return {"track": 0, "moved": 0, "allowed": 0, "refused": 0}
+    still = max(0, min(still, frames))
+    allowed = max(0, min(allowed, still))
+    moved = frames - still
+    moved_px = int(track * moved / frames)
+    allowed_px = int(track * allowed / frames)
+    refused_px = track - moved_px - allowed_px
+    return {
+        "track": track,
+        "moved": moved_px,
+        "allowed": allowed_px,
+        "refused": refused_px,
+    }
+
+
+def _row_html(name, frames, still, allowed):
+    bar = geometry(frames, still, allowed)
+    segments = "".join(
+        '<span class="seg %s" style="width:%dpx"></span>'
+        % (kind, bar[kind])
+        for kind in ("moved", "allowed", "refused")
+        if bar[kind] > 0
+    )
+    if not segments:
+        segments = '<span class="empty"></span>'
+    label = "%d of %d frames held (%d allowed, %d refused)" % (
+        still, frames, allowed, still - allowed)
+    return (
+        '<div class="row">'
+        '<div class="name">%s</div>'
+        '<div class="track">%s</div>'
+        '<div class="count">%s</div>'
+        "</div>"
+    ) % (escape(str(name)), segments, escape(label))
+
+
+def render(rows, title="Movement by scenario"):
+    """One HTML page from (name, frames, still, allowed) rows."""
+    body = "\n".join(_row_html(*row) for row in rows)
+    return """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>%s</title>
+<style>
+  body { background: #ffffff; color: #111111; margin: 28px;
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 18px; font-weight: 600; margin: 0 0 4px; }
+  p { margin: 0 0 18px; color: #444444; }
+  .legend { margin: 0 0 20px; }
+  .key { display: inline-block; width: 12px; height: 12px; margin: 0 6px 0 16px;
+         vertical-align: -1px; }
+  .key:first-child { margin-left: 0; }
+  .row { display: grid; grid-template-columns: 210px %dpx 260px;
+         gap: 12px; align-items: center; height: %dpx; }
+  .name { font-weight: 500; white-space: nowrap; overflow: hidden;
+          text-overflow: ellipsis; }
+  .track { width: %dpx; height: %dpx; background: #e8e8e8; display: flex; }
+  .seg { height: %dpx; display: block; }
+  .empty { width: 0; }
+  .moved { background: %s; }
+  .allowed { background: %s; }
+  .refused { background: %s; }
+  .count { color: #333333; }
+</style>
+</head>
+<body>
+<h1>%s</h1>
+<p>Every scenario, one flat bar. The bar is the frame count. Green moved,
+grey held on purpose, red held when it should have moved.</p>
+<div class="legend">
+  <span class="key" style="background:%s"></span>moved
+  <span class="key" style="background:%s"></span>held, allowed
+  <span class="key" style="background:%s"></span>held, refused
+</div>
+%s
+</body>
+</html>
+""" % (
+        escape(title), TRACK_PX + 210 + 260 + 24, BAR_HEIGHT + 8,
+        TRACK_PX, BAR_HEIGHT, BAR_HEIGHT,
+        COLORS["moved"], COLORS["allowed"], COLORS["refused"],
+        escape(title),
+        COLORS["moved"], COLORS["allowed"], COLORS["refused"], body)
+
+
+def write(path, rows, title="Movement by scenario"):
+    """Write the page and return the path."""
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(render(rows, title))
+    return path

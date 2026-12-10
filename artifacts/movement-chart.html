@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Movement by scenario</title>
+<style>
+  body { background: #ffffff; color: #111111; margin: 28px;
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 18px; font-weight: 600; margin: 0 0 4px; }
+  p { margin: 0 0 18px; color: #444444; }
+  .legend { margin: 0 0 20px; }
+  .key { display: inline-block; width: 12px; height: 12px; margin: 0 6px 0 16px;
+         vertical-align: -1px; }
+  .key:first-child { margin-left: 0; }
+  .row { display: grid; grid-template-columns: 210px 1094px 260px;
+         gap: 12px; align-items: center; height: 26px; }
+  .name { font-weight: 500; white-space: nowrap; overflow: hidden;
+          text-overflow: ellipsis; }
+  .track { width: 600px; height: 18px; background: #e8e8e8; display: flex; }
+  .seg { height: 18px; display: block; }
+  .empty { width: 0; }
+  .moved { background: #1f6f43; }
+  .allowed { background: #93a397; }
+  .refused { background: #b23a2b; }
+  .count { color: #333333; }
+</style>
+</head>
+<body>
+<h1>Movement by scenario</h1>
+<p>Every scenario, one flat bar. The bar is the frame count. Green moved,
+grey held on purpose, red held when it should have moved.</p>
+<div class="legend">
+  <span class="key" style="background:#1f6f43"></span>moved
+  <span class="key" style="background:#93a397"></span>held, allowed
+  <span class="key" style="background:#b23a2b"></span>held, refused
+</div>
+<div class="row"><div class="name">ball_free</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">ball_free_no_enemy</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">ball_carried_by_mate</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">ball_carried_by_enemy</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">enemy_close</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">enemy_with_ally_on_line</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">enemy_behind_wall</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">holding_ball</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">map_known</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">map_raises</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">helpers_raise</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">teammate_helper_raises</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">last_man</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">no_enemies_no_ball</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">unknown_brawler</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">towards_zero</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">px_build</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">carry_strict_engine</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">carry_dribble</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">carry_long_hold_far_goal</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">carry_escape_blocked</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">carry_escape_wall</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">carry_escape_reset</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">carry_escape_clear</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">engine_returns_none</div><div class="track"><span class="seg allowed" style="width:600px"></span></div><div class="count">8 of 8 frames held (8 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">screen_to_joystick_none</div><div class="track"><span class="seg allowed" style="width:600px"></span></div><div class="count">8 of 8 frames held (8 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">ball_far_and_none_helpers</div><div class="track"><span class="seg allowed" style="width:600px"></span></div><div class="count">8 of 8 frames held (8 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">walls_everywhere</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
+<div class="row"><div class="name">nothing_visible</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
+</body>
+</html>

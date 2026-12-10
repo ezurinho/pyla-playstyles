@@ -24,6 +24,12 @@ def build_parser():
         nargs="?",
         help="Playstyle file to check; defaults to the bundled ball_hawk.pyla.",
     )
+    check.add_argument(
+        "--chart",
+        metavar="PATH",
+        default=None,
+        help="write the flat movement chart here",
+    )
 
     fuzz = commands.add_parser("fuzz", help="Run random hostile match states.")
     fuzz.add_argument("iterations", nargs="?", type=int, default=400)
@@ -38,7 +44,10 @@ def build_parser():
 def main(argv=None):
     args = build_parser().parse_args(argv)
     if args.command == "check":
-        return check_env.main([] if args.playstyle is None else [args.playstyle])
+        argv = [] if args.playstyle is None else [args.playstyle]
+        if args.chart is not None:
+            argv += ["--chart", args.chart]
+        return check_env.main(argv)
     if args.command == "fuzz":
         return fuzz_env.main([str(args.iterations), "--seed", str(args.seed)])
     replay_argv = ["replay_logs.py", str(args.count)]
