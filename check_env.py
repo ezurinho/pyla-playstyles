@@ -57,14 +57,13 @@ BULL = {
 def valid_move(mv):
     """A movement the engine can use as it is.
 
-    The joystick is a circle of radius MAX_JOY, not a square: (75, 75) points
-    past the rim and the engine clamps it, so the playstyle would steer at 45
-    degrees with full force instead of the direction it asked for. A bool is a
-    subclass of int in Python, so True used to pass as a valid axis.
+    The harness treats the joystick as a circle of radius MAX_JOY, not a square:
+    (75, 75) points past the rim, so it is not a move this model accepts. A bool
+    is a subclass of int in Python, so True used to pass as a valid axis.
     """
     if not isinstance(mv, (tuple, list)) or len(mv) != 2:
         return False
-    if any(type(v) not in (int, float) for v in mv):
+    if any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in mv):
         return False
     return math.hypot(mv[0], mv[1]) <= MAX_JOY + 0.5
 

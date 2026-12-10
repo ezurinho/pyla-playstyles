@@ -281,11 +281,9 @@ def main(argv=None):
                 failures.setdefault(key, (seed, mode, px_build, ctx["brawler"]))
                 break
             mv = g.get("movement")
-            ok = (
-                isinstance(mv, (tuple, list)) and len(mv) == 2
-                and all(isinstance(v, (int, float)) for v in mv)
-                and abs(mv[0]) <= 76.0 and abs(mv[1]) <= 76.0
-            )
+            # One rule for both tools: a move the checker rejects is a move the
+            # fuzzer must report, or the two disagree about the same playstyle.
+            ok = check_env.valid_move(mv)
             if not ok:
                 failures.setdefault("invalid movement: %r" % (mv,), (seed, mode, px_build, ctx["brawler"]))
             elif abs(mv[0]) < 1.0 and abs(mv[1]) < 1.0:
