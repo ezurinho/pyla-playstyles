@@ -86,3 +86,25 @@ class MovementSummary(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 
+
+
+class HeldSplit(unittest.TestCase):
+    """A held frame is allowed in three scenarios and a stall in the rest."""
+
+    def test_a_file_reports_allowed_and_refused_holds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "probe.pyla")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("metadata\n")
+                fh.write("movement = (0.0, 0.0)\n")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                check_env.main([path])
+        lines = out.getvalue().splitlines()
+        held = [row for row in lines if row.startswith("HELD probe.pyla:")][0]
+        allowed, refused = (int(n) for n in re.findall(r"\d+", held))
+        self.assertEqual(allowed, 8 * len(check_env.HOLD_OK), held)
+        self.assertEqual(refused, 8 * (len(check_env.SCENARIOS) - len(check_env.HOLD_OK)), held)
+        total = [row for row in lines if row.startswith("HELD:")][0]
+        total_allowed, total_refused = (int(n) for n in re.findall(r"\d+", total))
+        self.assertEqual((total_allowed, total_refused), (allowed, refused), total)

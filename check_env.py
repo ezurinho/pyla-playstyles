@@ -455,6 +455,8 @@ def main(argv=None):
     still_total = 0
     frame_total = 0
     failed_total = 0
+    allowed_total = 0
+    refused_total = 0
     failures = 0
     checked = 0
     for path in paths:
@@ -469,6 +471,8 @@ def main(argv=None):
         still_file = 0
         frames_file = 0
         failed_file = 0
+        allowed_file = 0
+        refused_file = 0
         file_failures = 0
         print("BALL HAWK / engine check")
         print("playstyle   %s" % path)
@@ -521,6 +525,10 @@ def main(argv=None):
             # A scenario is not a pass when the playstyle never moved: every
             # rule in this file is about choosing a direction, and standing
             # still dodges all of them.
+            if still and scenario in HOLD_OK:
+                allowed_file += still
+            elif still:
+                refused_file += still
             if still == frames and scenario not in HOLD_OK:
                 errors.append("never moved in %d frames" % frames)
             if errors:
@@ -538,6 +546,13 @@ def main(argv=None):
         # every scenario row, and a file with no kick scenario still gets one.
         print("MOVEMENT %s: %d of %d frames held position, %d frames failed."
               % (os.path.basename(path), still_file, frames_file, failed_file))
+        # A held frame is not one thing: on the three scenarios where the
+        # engine answers None it is correct, and everywhere else it is a stall.
+        # The split lets a reader tell a quiet playstyle from a broken one.
+        print("HELD %s: allowed %d, refused %d."
+              % (os.path.basename(path), allowed_file, refused_file))
+        allowed_total += allowed_file
+        refused_total += refused_file
         checked += len(SCENARIOS)
         failures += file_failures
         still_total += still_file
@@ -550,6 +565,7 @@ def main(argv=None):
     # same as one that moved all game.
     print("MOVEMENT: %d of %d frames held position, %d frames failed."
           % (still_total, frame_total, failed_total))
+    print("HELD: allowed %d, refused %d." % (allowed_total, refused_total))
     if failures:
         print("RESULT: FAIL / %d of %d scenarios" % (failures, checked))
         return 1
