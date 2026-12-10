@@ -377,6 +377,64 @@ EXPECT_SIGN = {
     "carry_escape_clear": -1,
 }
 
+# Scenarios that only need a legal move. No kick count, no sign, no hold
+# exemption. A new scenario must land in one of these four places, or the
+# table test fails and names it.
+NO_RULE = {
+    "ball_free",
+    "ball_free_no_enemy",
+    "ball_carried_by_mate",
+    "ball_carried_by_enemy",
+    "holding_ball",
+    "map_known",
+    "map_raises",
+    "helpers_raise",
+    "teammate_helper_raises",
+    "last_man",
+    "no_enemies_no_ball",
+    "unknown_brawler",
+    "towards_zero",
+    "px_build",
+    "walls_everywhere",
+    "nothing_visible",
+}
+
+
+
+def table_gaps(scenarios=None):
+    """Name the rows that do not match the scenario list.
+
+    Returns (missing, unknown, doubled):
+      missing  - scenarios with no row in any table.
+      unknown  - rows that name a scenario that no longer exists.
+      doubled  - scenarios that claim more than one row kind.
+    """
+    names = list(SCENARIOS if scenarios is None else scenarios)
+    known = set(names)
+    missing = []
+    doubled = []
+    for name in names:
+        kinds = []
+        if name in EXPECT_KICKS:
+            kinds.append("kicks")
+        if name in HOLD_OK:
+            kinds.append("hold")
+        if name in NO_RULE:
+            kinds.append("none")
+        if name in EXPECT_SIGN and name not in EXPECT_KICKS:
+            # A sign without a kick count checks nothing.
+            missing.append(name)
+        elif not kinds:
+            missing.append(name)
+        elif len(kinds) > 1:
+            doubled.append(name)
+    unknown = []
+    for table in (EXPECT_KICKS, EXPECT_SIGN, HOLD_OK, NO_RULE):
+        for name in table:
+            if name not in known and name not in unknown:
+                unknown.append(name)
+    return missing, unknown, doubled
+
 
 def main(argv=None):
     here = os.path.dirname(os.path.abspath(__file__))
