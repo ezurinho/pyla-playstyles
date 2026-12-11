@@ -43,7 +43,7 @@ jobs:
             & $exe check *> "$PWD/../check.out.txt"
             if ($LASTEXITCODE -ne 0) { throw "pyla-harness.exe check exited $LASTEXITCODE" }
             $check = Get-Content "$PWD/../check.out.txt" -Raw
-            if ($check -notmatch "result: 29/29 scenarios returned a valid move") {
+            if ($check -notmatch "RESULT: PASS / 29 of 29 scenarios returned a valid move") {
               throw "pyla check did not report 29/29 valid moves: $check"
             }
             & $exe fuzz 20 --seed 7 *> "$PWD/../fuzz.out.txt"
@@ -114,7 +114,7 @@ jobs:
             & $exe check *> (Join-Path $app "check.out.txt")
             if ($LASTEXITCODE -ne 0) { throw "the released exe check exited $LASTEXITCODE" }
             $check = Get-Content (Join-Path $app "check.out.txt") -Raw
-            if ($check -notmatch "result: 29/29 scenarios returned a valid move") {
+            if ($check -notmatch "RESULT: PASS / 29 of 29 scenarios returned a valid move") {
               throw "the released exe did not run all 29 scenarios: $check"
             }
             & $exe fuzz 20 --seed 7 *> (Join-Path $app "fuzz.out.txt")

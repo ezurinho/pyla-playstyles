@@ -7,13 +7,14 @@ import check_env
 import fuzz_env
 import replay_logs
 
-VERSION = "0.1.14"
+VERSION = "0.1.15"
 
 
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="pyla-harness",
         description="Check, fuzz or replay ball_hawk.pyla without installing Python.",
+        epilog="made by ezur",
     )
     parser.add_argument("--version", action="version", version="pyla-harness " + VERSION)
     commands = parser.add_subparsers(dest="command", required=True)

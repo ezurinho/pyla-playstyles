@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.15 - 2026-12-11
+
+- The Windows release checks read the `RESULT: PASS / 29 of 29` line the
+  harness prints, so a clean run no longer fails the job.
+- `--help` ends with `made by ezur`.
+
 ## 0.1.14 - 2026-12-11
 
 - The movement chart draws a missing MOVEMENT row as a dashed gap, not as a
