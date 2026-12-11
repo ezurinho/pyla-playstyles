@@ -557,9 +557,12 @@ def main(argv=None):
         print("-" * 72)
         # The file line is a total; a reader also needs to know which scenario
         # held, and whether the engine allowed it. A refused hold is a stall.
+        movement_lines = []
         for scenario, frames, still, allowed in scenario_rows:
-            print("MOVEMENT %s: %d held (%d allowed, %d refused) of %d frames."
-                  % (scenario, still, allowed, still - allowed, frames))
+            line = ("MOVEMENT %s: %d held (%d allowed, %d refused) of %d frames."
+                    % (scenario, still, allowed, still - allowed, frames))
+            print(line)
+            movement_lines.append(line)
         # One line per file. Two playstyles can be compared without reading
         # every scenario row, and a file with no kick scenario still gets one.
         print("MOVEMENT %s: %d of %d frames held position, %d frames failed."
@@ -573,11 +576,15 @@ def main(argv=None):
         refused_total += refused_file
         checked += len(SCENARIOS)
         # The chart reads the same rows the MOVEMENT lines print: one source,
-        # so a bar cannot disagree with its line.
+        # so a bar cannot disagree with its line. The parser keeps one slot per
+        # scenario, so a dropped line becomes a gap and never a zero bar.
+        labels = [name for name, _frames, _still, _allowed in scenario_rows]
+        prefix = (os.path.basename(path) + " · ") if len(paths) > 1 else ""
         chart_rows.extend(
-            ((os.path.basename(path) + " · " + name) if len(paths) > 1 else name,
-             frames, still, allowed)
-            for name, frames, still, allowed in scenario_rows
+            (prefix + name, frames, still, allowed)
+            for name, frames, still, allowed in movement_chart.parse_movement_rows(
+                movement_lines, labels
+            )
         )
         failures += file_failures
         still_total += still_file
