@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.21 - 2026-12-11
+
+- The README says where PylaAI writes a real match log and which commands validate and replay it. The repo still has no captured log.
+
 ## 0.1.20 - 2026-12-11
 
 - The parser validates lobby, countdown, result and rewards lines, not only match frames.

@@ -2,7 +2,7 @@
 
 A Brawl Ball playstyle for [PylaAI](https://github.com/PylaAI/PylaAI), plus a small harness for checking that the playstyle can move before it reaches a match.
 
-Release [0.1.20](https://github.com/ezurinho/pyla-playstyles/releases/tag/v0.1.20) (2026-12-11) carries `pyla-harness.exe`, `pyla-harness-0.1.20-windows-x64.zip`, `README.md`, `CHANGELOG.md`, `LICENSE` and `SHA256SUMS.txt`. The zip contains the harness, `ball_hawk.pyla`, this README, the changelog and the license, so a fresh folder has everything the harness checks.
+Release [0.1.21](https://github.com/ezurinho/pyla-playstyles/releases/tag/v0.1.21) (2026-12-11) carries `pyla-harness.exe`, `pyla-harness-0.1.20-windows-x64.zip`, `README.md`, `CHANGELOG.md`, `LICENSE` and `SHA256SUMS.txt`. The zip contains the harness, `ball_hawk.pyla`, this README, the changelog and the license, so a fresh folder has everything the harness checks.
 
 ## Install the playstyle
 
@@ -34,6 +34,31 @@ pyla-harness.exe validate logs\before.jsonl.gz
 ```
 
 It is unsigned, so SmartScreen may warn. The `.pyla` file is still the playstyle you install in PylaAI; the executable only runs the checks and the replay.
+
+## Real match log check
+
+No captured match log is in this repo. The two files in `tests/fixtures` are synthetic, so they prove the parser shape but not a real game.
+
+PylaAI writes match logs here on Windows:
+
+```text
+C:\Games\jsjsjsjs\brawl stars\pyla-stable-v1.1\cfgs_and_internal\match_logs\default
+```
+
+To capture one:
+
+1. Start PylaAI with BALL HAWK selected.
+2. Play one Brawl Ball match to the result screen.
+3. Copy the newest `*.jsonl.gz` file from that folder to a local path outside the repo.
+4. Run the parser on the copy.
+
+```powershell
+python replay_logs.py --validate "C:\path\to\match.jsonl.gz"
+python replay_logs.py --list "C:\path\to\match.jsonl.gz"
+pyla-harness.exe validate "C:\path\to\match.jsonl.gz"
+```
+
+If the log is in another folder, set `PYLA_MATCH_LOGS` to that folder and run `python replay_logs.py 1`. Do not commit a real log: it can contain player names and account data.
 
 ## What it does not do
 

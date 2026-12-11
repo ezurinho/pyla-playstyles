@@ -1,10 +1,10 @@
-# Match log fixtures
+# Fixtures
 
-`sample-match-shape.jsonl` is a shape fixture. It is not a captured match. It
-shows the field types the replay reads.
+`sample-match-shape.jsonl` is a small shape sample. It is not a full match.
 
-`sample-match-complete.jsonl` is a deterministic synthetic match. It covers the
-lobby, countdown, four match frames, the result and the rewards. It is not a
-captured match either.
+`sample-match-complete.jsonl` is a full synthetic match: lobby, countdown,
+four match frames, result and rewards. It is deterministic and safe to commit,
+but it is not a captured game.
 
-A real captured log is still needed to prove the live parser against the game.
+A real match log is still needed. See the "Real match log check" section in the
+top README for the Pyla folder and the exact commands.
