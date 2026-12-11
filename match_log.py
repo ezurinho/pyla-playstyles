@@ -35,12 +35,70 @@ def _point(value) -> bool:
         and all(_number(part) for part in value[:2])
 
 
-def validate_frame(frame, line_no: int = 0) -> bool:
-    """Check one decoded line. Return True for a match frame.
+def _common_event(frame, line_no: int) -> str:
+    where = "line %d: " % line_no if line_no else ""
+    if not isinstance(frame, dict):
+        raise MatchLogError(where + "frame is not a JSON object")
+    state = frame.get("state")
+    if not isinstance(state, str):
+        raise MatchLogError(where + "state is not text")
+    det = frame.get("det")
+    if det is not None and not isinstance(det, dict):
+        raise MatchLogError(where + "det is not an object")
+    brawler = frame.get("_brawler")
+    if brawler is not None and not isinstance(brawler, str):
+        raise MatchLogError(where + "_brawler is not text")
+    return where
 
-    Non-match lines are allowed: a real log can start in the lobby. They are
-    skipped, like the replay does.
+
+def validate_event(frame, line_no: int = 0) -> bool:
+    """Check one line of a match log. Return True for a match frame.
+
+    Lobby, countdown, result and rewards lines are validated too. An unknown
+    state is allowed and skipped: a newer engine may add one.
     """
+    where = _common_event(frame, line_no)
+    state = frame.get("state")
+    if state == "match":
+        return validate_frame(frame, line_no)
+    if state == "lobby":
+        return False
+    if state == "countdown":
+        value = frame.get("countdown")
+        if value is not None and (not _number(value) or value < 0):
+            raise MatchLogError(where + "countdown is not a positive number")
+        return False
+    if state == "result":
+        result = frame.get("result")
+        if not isinstance(result, dict):
+            raise MatchLogError(where + "result is not an object")
+        outcome = result.get("outcome")
+        if outcome is not None and not isinstance(outcome, str):
+            raise MatchLogError(where + "result.outcome is not text")
+        score = result.get("score")
+        if score is not None and (not isinstance(score, (list, tuple))
+                                  or len(score) < 2
+                                  or not all(_number(part) for part in score[:2])):
+            raise MatchLogError(where + "result.score is not a pair of numbers")
+        return False
+    if state == "rewards":
+        rewards = frame.get("rewards")
+        if not isinstance(rewards, (list, tuple)) or not rewards:
+            raise MatchLogError(where + "rewards is not a non-empty list")
+        for index, reward in enumerate(rewards):
+            if not isinstance(reward, dict):
+                raise MatchLogError(where + "rewards[%d] is not an object" % index)
+            if not isinstance(reward.get("name"), str):
+                raise MatchLogError(where + "rewards[%d].name is not text" % index)
+            amount = reward.get("amount")
+            if not _number(amount) or amount < 0:
+                raise MatchLogError(where + "rewards[%d].amount is not a positive number" % index)
+        return False
+    return False
+
+
+def validate_frame(frame, line_no: int = 0) -> bool:
+    """Check one decoded frame. Return True for a match frame."""
     where = "line %d: " % line_no if line_no else ""
     if not isinstance(frame, dict):
         raise MatchLogError(where + "frame is not a JSON object")
@@ -99,15 +157,11 @@ def _open_text(path: str):
     return open(path, "r", encoding="utf-8", errors="strict")
 
 
-def parse_log(path: str) -> list[dict]:
-    """Return every match frame in a JSONL or JSONL.GZ log.
-
-    Raise MatchLogError with the line number for invalid JSON, a bad field or
-    a log with no match frames.
-    """
+def parse_events(path: str) -> list[dict]:
+    """Return every validated event in a JSONL or JSONL.GZ log."""
     if not os.path.isfile(path):
         raise MatchLogError("missing log: %s" % path)
-    frames = []
+    events = []
     line_no = 0
     try:
         with _open_text(path) as handle:
@@ -116,19 +170,27 @@ def parse_log(path: str) -> list[dict]:
                 if not text:
                     raise MatchLogError("line %d: blank line" % line_no)
                 try:
-                    frame = json.loads(text)
+                    event = json.loads(text)
                 except json.JSONDecodeError as error:
                     raise MatchLogError(
                         "line %d: invalid JSON: %s" % (line_no, error.msg)
                     ) from error
-                if validate_frame(frame, line_no):
-                    frames.append(frame)
+                validate_event(event, line_no)
+                events.append(event)
     except UnicodeDecodeError as error:
         raise MatchLogError(
             "line %d: the log is not UTF-8: %s" % (line_no + 1, error.reason)
         ) from error
     except (OSError, EOFError, gzip.BadGzipFile) as error:
         raise MatchLogError("cannot read %s: %s" % (path, error)) from error
+    if not events:
+        raise MatchLogError("empty log: %s" % path)
+    return events
+
+
+def parse_log(path: str) -> list[dict]:
+    """Return every match frame from a log. Other events are validated too."""
+    frames = [event for event in parse_events(path) if event.get("state") == "match"]
     if not frames:
         raise MatchLogError("no match frames in %s" % path)
     return frames

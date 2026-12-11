@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.20 - 2026-12-11
+
+- The parser validates lobby, countdown, result and rewards lines, not only match frames.
+- Add a deterministic complete match fixture and label the old file as a shape fixture. A captured real match log is still needed from Edward.
+
 ## 0.1.19 - 2026-12-11
 
 - The README names the `validate` command, not a flag the harness does not take.
@@ -7,7 +12,7 @@
 ## 0.1.18 - 2026-12-11
 
 - `--validate` reads a plain or gzip match log and names the line and field when a frame is malformed.
-- The complete example log in `tests/fixtures/sample-match.jsonl` is parsed by the test suite.
+- The shape example is parsed by the test suite; it is not a captured match.
 
 ## 0.1.17 - 2026-12-11
 
