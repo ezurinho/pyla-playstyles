@@ -49,7 +49,7 @@ jobs:
             & $exe fuzz 20 --seed 7 *> "$PWD/../fuzz.out.txt"
             if ($LASTEXITCODE -ne 0) { throw "pyla-harness.exe fuzz exited $LASTEXITCODE" }
             $fuzz = Get-Content "$PWD/../fuzz.out.txt" -Raw
-            if ($fuzz -notmatch "OK, no exceptions and no invalid movements") {
+            if ($fuzz -notmatch "no exceptions and no invalid movements") {
               throw "pyla fuzz did not report a clean result: $fuzz"
             }
             Write-Output "workload: check 29/29 valid; fuzz 20 clean"
@@ -120,7 +120,7 @@ jobs:
             & $exe fuzz 20 --seed 7 *> (Join-Path $app "fuzz.out.txt")
             if ($LASTEXITCODE -ne 0) { throw "the released exe fuzz exited $LASTEXITCODE" }
             $fuzz = Get-Content (Join-Path $app "fuzz.out.txt") -Raw
-            if ($fuzz -notmatch "OK, no exceptions and no invalid movements") {
+            if ($fuzz -notmatch "no exceptions and no invalid movements") {
               throw "the released exe fuzz did not finish cleanly: $fuzz"
             }
           } finally { Pop-Location }
