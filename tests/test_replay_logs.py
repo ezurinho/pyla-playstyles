@@ -110,6 +110,34 @@ class ReplayExitTest(unittest.TestCase):
         self.assertIn("no match frames", err)
 
 
+class PlaystyleSummaryTest(unittest.TestCase):
+    def test_the_same_logs_get_one_summary_row_per_playstyle(self):
+        sample = os.path.join(ROOT, "tests", "fixtures", "sample-match-complete.jsonl")
+        with tempfile.TemporaryDirectory() as tmp:
+            log = os.path.join(tmp, "one.jsonl.gz")
+            with open(sample, encoding="utf-8") as src, gzip.open(log, "wt", encoding="utf-8") as dst:
+                dst.write(src.read())
+            move = os.path.join(tmp, "move.pyla")
+            still = os.path.join(tmp, "still.pyla")
+            with open(move, "w", encoding="utf-8") as fh:
+                fh.write('{"name": "move"}\nmovement = (1, 0)\n')
+            with open(still, "w", encoding="utf-8") as fh:
+                fh.write('{"name": "still"}\nmovement = (0, 0)\n')
+            out = io.StringIO()
+            err = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = replay_logs.main([
+                    "replay_logs.py", "--list", log,
+                    "--playstyles", move + "," + still,
+                ])
+        text = out.getvalue()
+        self.assertEqual(code, 0, err.getvalue())
+        self.assertIn("PLAYSTYLE MATCH SUMMARY", text)
+        self.assertIn("move.pyla", text)
+        self.assertIn("still.pyla", text)
+        self.assertIn("RESULT: PASS", text)
+
+
 if __name__ == "__main__":
     unittest.main()
 

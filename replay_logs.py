@@ -458,6 +458,11 @@ def build_parser():
         metavar="PATH",
         help="Check one match log and print its frame count.",
     )
+    parser.add_argument(
+        "--playstyles",
+        metavar="PATH[,PATH]",
+        help="Compare playstyle files on the same logs and print one summary row per style.",
+    )
     return parser
 
 
@@ -532,6 +537,45 @@ def main(argv):
             file=sys.stderr,
         )
         return 1
+
+    if args.playstyles:
+        style_paths = [part.strip() for part in args.playstyles.split(",") if part.strip()]
+        if not style_paths:
+            print("error: --playstyles needs at least one .pyla path", file=sys.stderr)
+            return 2
+        styles = []
+        for style_path in style_paths:
+            try:
+                with open(style_path, encoding="utf-8") as fh:
+                    fh.readline()
+                    styles.append((os.path.basename(style_path), compile(fh.read(), style_path, "exec")))
+            except (OSError, UnicodeDecodeError, SyntaxError) as error:
+                print("cannot read %s: %s" % (style_path, error), file=sys.stderr)
+                return 2
+        print("PLAYSTYLE MATCH SUMMARY")
+        print("%-28s %7s %7s %6s %6s %9s" % ("playstyle", "frames", "still", "exc", "invalid", "free ball"))
+        failed = False
+        for label, style_code in styles:
+            sums = {"frames": 0, "still": 0, "exceptions": 0, "invalid": 0, "chased": 0, "chased_total": 0}
+            for path in files:
+                try:
+                    result = replay(path, style_code, info_by_brawler)
+                except (OSError, EOFError, gzip.BadGzipFile) as error:
+                    print("cannot read %s: %s" % (path, error), file=sys.stderr)
+                    failed = True
+                    continue
+                for key in sums:
+                    sums[key] += result[key]
+                if result["frames"] == 0:
+                    failed = True
+            chase = ("%.0f%%" % (100.0 * sums["chased"] / sums["chased_total"])
+                     if sums["chased_total"] else "-")
+            print("%-28s %7d %6d%% %6d %6d %9s" % (
+                label[:28], sums["frames"],
+                round(100.0 * sums["still"] / max(1, sums["frames"])),
+                sums["exceptions"], sums["invalid"], chase))
+        print("RESULT: %s" % ("FAIL" if failed else "PASS"))
+        return 1 if failed else 0
 
     print("BALL HAWK / log replay")
     print("logs        %d" % len(files))

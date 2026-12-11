@@ -1,8 +1,12 @@
 # Changelog
 
-## 0.1.22 - 2026-12-11
+## 0.1.23 - 2026-12-11
 
-- The README names the 0.1.22 zip. A test now ties the tag and archive name to the harness version.
+- Add `--playstyles` to replay the same match logs through several styles and print one summary row per style. A test covers the comparison.
+
+## 0.1.23 - 2026-12-11
+
+- The README names the 0.1.23 zip. A test now ties the tag and archive name to the harness version.
 
 ## 0.1.21 - 2026-12-11
 
