@@ -7,7 +7,7 @@ import check_env
 import fuzz_env
 import replay_logs
 
-VERSION = "0.1.23"
+VERSION = "0.1.24"
 
 
 def build_parser():
@@ -39,6 +39,7 @@ def build_parser():
     replay = commands.add_parser("replay", help="Replay local Pyla match logs.")
     replay.add_argument("count", nargs="?", type=int, default=6)
     replay.add_argument("--list", dest="paths", help="Comma-separated log paths.")
+    replay.add_argument("--playstyles", dest="playstyles", help="Compare these playstyle files on the same logs.")
     validate = commands.add_parser("validate", help="Check one match log.")
     validate.add_argument("path", help="Plain or gzip JSONL match log.")
     return parser
@@ -60,6 +61,8 @@ def main(argv=None):
     # says what is wrong instead of falling back to the default folder.
     if args.paths is not None:
         replay_argv += ["--list", args.paths]
+    if args.playstyles is not None:
+        replay_argv += ["--playstyles", args.playstyles]
     return replay_logs.main(replay_argv)
 
 
