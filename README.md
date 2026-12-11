@@ -2,7 +2,7 @@
 
 A Brawl Ball playstyle for [PylaAI](https://github.com/PylaAI/PylaAI), plus a small harness for checking that the playstyle can move before it reaches a match.
 
-Release [0.1.18](https://github.com/ezurinho/pyla-playstyles/releases/tag/v0.1.18) (2026-12-11) carries `pyla-harness.exe`, `pyla-harness-0.1.18-windows-x64.zip`, `README.md`, `CHANGELOG.md`, `LICENSE` and `SHA256SUMS.txt`. The zip contains the harness, `ball_hawk.pyla`, this README, the changelog and the license, so a fresh folder has everything the harness checks.
+Release [0.1.19](https://github.com/ezurinho/pyla-playstyles/releases/tag/v0.1.19) (2026-12-11) carries `pyla-harness.exe`, `pyla-harness-0.1.19-windows-x64.zip`, `README.md`, `CHANGELOG.md`, `LICENSE` and `SHA256SUMS.txt`. The zip contains the harness, `ball_hawk.pyla`, this README, the changelog and the license, so a fresh folder has everything the harness checks.
 
 ## Install the playstyle
 
@@ -22,7 +22,7 @@ python fuzz_env.py 200 --seed 7
 python replay_logs.py
 ```
 
-`check_env.py` runs 29 named scenarios and requires every one to return a move. Add `--chart movement-chart.html` to get one flat bar per scenario: green for a move, grey for a hold the engine allows, red for a hold that is a stall. The bars read the same rows as the MOVEMENT lines. A missing MOVEMENT row is drawn as a dashed gap, never as a zero bar. `artifacts/movement-chart.png` is a screenshot of that page. `fuzz_env.py` runs hostile states with a fixed seed. `replay_logs.py` measures local match logs; pass `--list logs/before.jsonl.gz,logs/after.jsonl.gz` to compare two files. Set `PYLA_MATCH_LOGS` when the logs are not in Pyla's default Windows folder. Use `--validate match.jsonl.gz` to check one log before replay; it names the line and field when a frame is malformed.
+`check_env.py` runs 29 named scenarios and requires every one to return a move. Add `--chart movement-chart.html` to get one flat bar per scenario: green for a move, grey for a hold the engine allows, red for a hold that is a stall. The bars read the same rows as the MOVEMENT lines. A missing MOVEMENT row is drawn as a dashed gap, never as a zero bar. `artifacts/movement-chart.png` is a screenshot of that page. `fuzz_env.py` runs hostile states with a fixed seed. `replay_logs.py` measures local match logs; pass `--list logs/before.jsonl.gz,logs/after.jsonl.gz` to compare two files. Set `PYLA_MATCH_LOGS` when the logs are not in Pyla's default Windows folder. Use `pyla-harness validate match.jsonl.gz` to check one log before replay; it names the line and field when a frame is malformed.
 
 `pyla-harness.exe --version` prints the harness version. The extracted zip runs the same checks without Python:
 

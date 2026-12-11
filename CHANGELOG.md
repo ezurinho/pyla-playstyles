@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.19 - 2026-12-11
+
+- The README names the `validate` command, not a flag the harness does not take.
+
 ## 0.1.18 - 2026-12-11
 
 - `--validate` reads a plain or gzip match log and names the line and field when a frame is malformed.
