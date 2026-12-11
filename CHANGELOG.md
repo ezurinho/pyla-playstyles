@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.22 - 2026-12-11
+
+- The README names the 0.1.22 zip. A test now ties the tag and archive name to the harness version.
+
 ## 0.1.21 - 2026-12-11
 
 - The README says where PylaAI writes a real match log and which commands validate and replay it. The repo still has no captured log.
