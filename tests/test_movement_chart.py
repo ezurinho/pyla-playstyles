@@ -63,6 +63,15 @@ class ChartGeometry(unittest.TestCase):
         for style in ("linear-gradient", "box-shadow", "border-radius"):
             self.assertNotIn(style, html)
 
+    def test_a_chart_path_that_cannot_be_written_names_the_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = check_env.main(["--chart", tmp])
+        self.assertEqual(code, 2)
+        self.assertIn("cannot write chart " + tmp, err.getvalue())
+        self.assertNotIn("Traceback", err.getvalue())
+
     def test_the_check_writes_the_chart(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "movement.html")

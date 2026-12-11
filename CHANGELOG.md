@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.16 - 2026-12-11
+
+- A chart path that cannot be written now names the path and exits 2. It used
+  to fail with a traceback after the full check had run.
+
 ## 0.1.15 - 2026-12-11
 
 - The Windows release checks read the `RESULT: PASS / 29 of 29` line the

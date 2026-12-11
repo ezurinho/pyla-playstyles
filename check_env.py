@@ -599,7 +599,11 @@ def main(argv=None):
           % (still_total, frame_total, failed_total))
     print("HELD: allowed %d, refused %d." % (allowed_total, refused_total))
     if args.chart:
-        movement_chart.write(args.chart, chart_rows)
+        try:
+            movement_chart.write(args.chart, chart_rows)
+        except OSError as error:
+            print("cannot write chart %s: %s" % (args.chart, error), file=sys.stderr)
+            return 2
         print("CHART: %s" % args.chart)
     if failures:
         print("RESULT: FAIL / %d of %d scenarios" % (failures, checked))
