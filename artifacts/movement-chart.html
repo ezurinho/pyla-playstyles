@@ -11,12 +11,18 @@
   .legend { margin: 0 0 20px; }
   .key { display: inline-block; width: 12px; height: 12px; margin: 0 6px 0 16px;
          vertical-align: -1px; }
+  .gapkey { background: #ffffff; border: 1px dashed #777777;
+            box-sizing: border-box; }
   .key:first-child { margin-left: 0; }
   .row { display: grid; grid-template-columns: 190px 600px 1fr;
          gap: 12px; align-items: center; min-height: 26px; }
   .name { font-weight: 500; white-space: nowrap; overflow: hidden;
           text-overflow: ellipsis; }
   .track { width: 600px; height: 18px; background: #e8e8e8; display: flex; }
+  .track.gap { background: #ffffff; border: 1px dashed #777777;
+               box-sizing: border-box; align-items: center;
+               justify-content: center; }
+  .track.gap span { color: #555555; font-size: 12px; }
   .seg { height: 18px; display: block; }
   .empty { width: 0; }
   .moved { background: #1f6f43; }
@@ -28,11 +34,13 @@
 <body>
 <h1>Movement by scenario</h1>
 <p>Every scenario, one flat bar. The bar is the frame count. Green moved,
-grey held on purpose, red held when it should have moved.</p>
+grey held on purpose, red held when it should have moved. A dashed gap
+means the MOVEMENT row is missing, not that the count is zero.</p>
 <div class="legend">
   <span class="key" style="background:#1f6f43"></span>moved
   <span class="key" style="background:#93a397"></span>held, allowed
   <span class="key" style="background:#b23a2b"></span>held, refused
+  <span class="key gapkey"></span>missing row
 </div>
 <div class="row"><div class="name">ball_free</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>
 <div class="row"><div class="name">ball_free_no_enemy</div><div class="track"><span class="seg moved" style="width:600px"></span></div><div class="count">0 of 8 frames held (0 allowed, 0 refused)</div></div>

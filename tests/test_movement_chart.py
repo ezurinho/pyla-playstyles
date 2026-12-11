@@ -1,4 +1,4 @@
-"""The chart widths follow the counts, and zero frames draw nothing."""
+"""The chart widths follow the counts, and a missing row is a gap."""
 
 import contextlib
 import io
@@ -23,12 +23,35 @@ class ChartGeometry(unittest.TestCase):
         self.assertEqual(
             bar["moved"] + bar["allowed"] + bar["refused"], bar["track"])
 
-    def test_zero_frames_draw_no_bar(self):
-        bar = movement_chart.geometry(0, 0, 0)
-        self.assertEqual(bar, {"track": 0, "moved": 0, "allowed": 0, "refused": 0})
+    def test_zero_frames_show_a_gap_not_a_zero_bar(self):
+        self.assertIsNone(movement_chart.geometry(0, 0, 0))
         html = movement_chart.render([("nothing", 0, 0, 0)])
-        self.assertIn("0 of 0 frames held", html)
-        self.assertNotIn('class="seg moved"', html)
+        self.assertIn("no frames", html)
+        self.assertIn('class="track gap"', html)
+        self.assertNotIn("0 of 0 frames held", html)
+
+    def test_a_missing_movement_row_is_a_gap(self):
+        report = (
+            "MOVEMENT ball_free: 1 held (0 allowed, 1 refused) of 8 frames.\n"
+            "MOVEMENT enemy_close: 0 held (0 allowed, 0 refused) of 8 frames.\n"
+        )
+        scenarios = ["ball_free", "enemy_close", "holding_ball"]
+        rows = movement_chart.parse_movement_rows(report, scenarios)
+        self.assertEqual(rows[0], ("ball_free", 8, 1, 0))
+        self.assertEqual(rows[1], ("enemy_close", 8, 0, 0))
+        self.assertEqual(rows[2], ("holding_ball", None, None, None))
+
+        html = movement_chart.render(rows)
+        self.assertIn('<div class="name">holding_ball</div>', html)
+        self.assertIn("no MOVEMENT row", html)
+        self.assertIn('class="track gap"', html)
+        self.assertNotIn("0 of 0 frames held", html)
+        self.assertEqual(html.count('class="row missing"'), 1)
+
+    def test_a_line_for_an_unknown_scenario_gets_no_slot(self):
+        report = "MOVEMENT ghost: 0 held (0 allowed, 0 refused) of 8 frames.\n"
+        rows = movement_chart.parse_movement_rows(report, ["ball_free"])
+        self.assertEqual(rows, [("ball_free", None, None, None)])
 
     def test_a_held_frame_beyond_the_count_is_clamped(self):
         bar = movement_chart.geometry(4, 9, 9, track=600)

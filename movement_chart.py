@@ -4,7 +4,11 @@ The chart reads the rows `check_env.py` already prints, so a bar cannot
 disagree with its MOVEMENT line. It writes one HTML file: no script, no
 images, no gradients. Each scenario gets one 600 px track split into moved,
 allowed hold and refused hold.
+
+A scenario with no MOVEMENT line gets a visible gap. It never gets a zero bar,
+because a bar of length zero claims the scenario ran and held nothing.
 """
+import re
 from html import escape
 
 TRACK_PX = 600
@@ -17,18 +21,23 @@ COLORS = {
 
 
 def geometry(frames, still, allowed, track=TRACK_PX):
-    """Widths in pixels for one row.
+    """Widths in pixels for one row, or None when there is no row.
 
     `still` counts frames with no movement. `allowed` counts the held frames
     the engine allowed (the scenarios that answer None). The rest of the held
     frames are refused, which is a stall. The three widths always add up to
     the track, so rounding never draws a bar past its end.
+
+    No frame count means no measurement: the caller draws a gap. A zero-width
+    bar plus "0 of 0 frames held" reads as a measured zero, which is a lie.
     """
+    if frames is None:
+        return None
     frames = int(frames)
-    still = int(still)
-    allowed = int(allowed)
+    still = int(still or 0)
+    allowed = int(allowed or 0)
     if frames <= 0:
-        return {"track": 0, "moved": 0, "allowed": 0, "refused": 0}
+        return None
     still = max(0, min(still, frames))
     allowed = max(0, min(allowed, still))
     moved = frames - still
@@ -43,8 +52,52 @@ def geometry(frames, still, allowed, track=TRACK_PX):
     }
 
 
-def _row_html(name, frames, still, allowed):
+def parse_movement_rows(lines, scenarios):
+    """Chart rows from printed MOVEMENT lines, one slot per scenario.
+
+    `lines` is the report text or a list of its lines. A scenario with no
+    matching line becomes `(name, None, None, None)`, which `render` draws as
+    a gap. A line for an unknown scenario is ignored: it cannot own a slot.
+    """
+    if isinstance(lines, str):
+        lines = lines.splitlines()
+    pattern = re.compile(
+        r"^MOVEMENT (?P<name>.+?): (?P<still>\d+) held "
+        r"\((?P<allowed>\d+) allowed, \d+ refused\) of (?P<frames>\d+) frames\.$"
+    )
+    found = {}
+    for line in lines:
+        match = pattern.match(line.strip())
+        if not match:
+            continue
+        found[match.group("name")] = (
+            int(match.group("frames")),
+            int(match.group("still")),
+            int(match.group("allowed")),
+        )
+    rows = []
+    for name in scenarios:
+        if name in found:
+            frames, still, allowed = found[name]
+            rows.append((name, frames, still, allowed))
+        else:
+            rows.append((name, None, None, None))
+    return rows
+
+
+def _row_html(name, frames, still=None, allowed=None):
     bar = geometry(frames, still, allowed)
+    if bar is None:
+        # A missing row is a full-width gap with a dashed edge. The row stays
+        # in the list, so the reader sees that the measurement is absent.
+        note = "no MOVEMENT row" if frames is None else "no frames"
+        return (
+            '<div class="row missing">'
+            '<div class="name">%s</div>'
+            '<div class="track gap"><span>%s</span></div>'
+            '<div class="count">%s</div>'
+            "</div>"
+        ) % (escape(str(name)), note, note)
     segments = "".join(
         '<span class="seg %s" style="width:%dpx"></span>'
         % (kind, bar[kind])
@@ -53,6 +106,8 @@ def _row_html(name, frames, still, allowed):
     )
     if not segments:
         segments = '<span class="empty"></span>'
+    still = int(still or 0)
+    allowed = int(allowed or 0)
     label = "%d of %d frames held (%d allowed, %d refused)" % (
         still, frames, allowed, still - allowed)
     return (
@@ -80,12 +135,18 @@ def render(rows, title="Movement by scenario"):
   .legend { margin: 0 0 20px; }
   .key { display: inline-block; width: 12px; height: 12px; margin: 0 6px 0 16px;
          vertical-align: -1px; }
+  .gapkey { background: #ffffff; border: 1px dashed #777777;
+            box-sizing: border-box; }
   .key:first-child { margin-left: 0; }
   .row { display: grid; grid-template-columns: 190px %dpx 1fr;
          gap: 12px; align-items: center; min-height: %dpx; }
   .name { font-weight: 500; white-space: nowrap; overflow: hidden;
           text-overflow: ellipsis; }
   .track { width: %dpx; height: %dpx; background: #e8e8e8; display: flex; }
+  .track.gap { background: #ffffff; border: 1px dashed #777777;
+               box-sizing: border-box; align-items: center;
+               justify-content: center; }
+  .track.gap span { color: #555555; font-size: 12px; }
   .seg { height: %dpx; display: block; }
   .empty { width: 0; }
   .moved { background: %s; }
@@ -97,11 +158,13 @@ def render(rows, title="Movement by scenario"):
 <body>
 <h1>%s</h1>
 <p>Every scenario, one flat bar. The bar is the frame count. Green moved,
-grey held on purpose, red held when it should have moved.</p>
+grey held on purpose, red held when it should have moved. A dashed gap
+means the MOVEMENT row is missing, not that the count is zero.</p>
 <div class="legend">
   <span class="key" style="background:%s"></span>moved
   <span class="key" style="background:%s"></span>held, allowed
   <span class="key" style="background:%s"></span>held, refused
+  <span class="key gapkey"></span>missing row
 </div>
 %s
 </body>
