@@ -7,6 +7,9 @@ import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from pyla_harness import VERSION  # noqa: E402
 
 
 def run(script, *args):
@@ -108,7 +111,7 @@ class HarnessCliTest(unittest.TestCase):
     def test_version_exits_zero(self):
         result = run("pyla_harness.py", "--version")
         self.assertEqual(result.returncode, 0)
-        self.assertIn("pyla-harness 0.1.13", result.stdout)
+        self.assertIn(f"pyla-harness {VERSION}", result.stdout)
 
 
 class ReplayListCountTest(unittest.TestCase):

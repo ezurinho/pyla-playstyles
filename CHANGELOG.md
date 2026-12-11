@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.14 - 2026-12-11
+
+- The movement chart draws a missing MOVEMENT row as a dashed gap, not as a
+  zero bar.
+- `check_env.py --chart` reads the same MOVEMENT lines it prints, so the chart
+  and the console output cannot disagree.
+
 ## 0.1.13 - 2026-12-09
 
 - Replay counts an invalid movement instead of skipping it, so a broken line
