@@ -112,3 +112,18 @@ class ReplayExitTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DuplicateListPathTest(unittest.TestCase):
+    def test_a_repeated_log_is_measured_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "one.jsonl.gz")
+            with gzip.open(path, "wt", encoding="utf-8") as handle:
+                handle.write(json.dumps({"det": {"players": []},
+                                         "state": "match"}) + "\n")
+            out = io.StringIO()
+            err = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                replay_logs.main(["replay_logs.py", "--list", path + "," + path])
+        self.assertIn("logs        1", out.getvalue())
+        self.assertNotIn("Traceback", err.getvalue())

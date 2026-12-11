@@ -483,7 +483,10 @@ def main(argv):
 
     if args.paths is not None:
         # Fixed list, so a before/after comparison runs on the same matches.
-        files = [p.strip() for p in args.paths.split(",") if p.strip()]
+        files = []
+        for p in (part.strip() for part in args.paths.split(",")):
+            if p and p not in files:
+                files.append(p)
         problems = False
         for p in files:
             if os.path.isdir(p):

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.17 - 2026-12-11
+
+- A log passed twice in `--list` is measured once. The table no longer counts
+  the same match twice.
+
 ## 0.1.16 - 2026-12-11
 
 - A chart path that cannot be written now names the path and exits 2. It used
