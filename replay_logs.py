@@ -24,6 +24,7 @@ import os
 import sys
 
 import check_env
+from match_log import MatchLogError, parse_log, validate_frame
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WINDOWS_LOG_DIR = (
@@ -291,6 +292,13 @@ def replay(path, code, info_by_brawler):
                 continue
             if "det" not in o or o.get("state") != "match":
                 continue
+            try:
+                validate_frame(o, line_no)
+            except MatchLogError as exc:
+                malformed += 1
+                if first_bad is None:
+                    first_bad = str(exc)
+                continue
             raw_brawler = o.get("_brawler")
             if raw_brawler is not None and not isinstance(raw_brawler, str):
                 malformed += 1
@@ -445,6 +453,11 @@ def build_parser():
         metavar="PATH",
         help="Comma-separated log paths; keeps a before/after run on the same matches.",
     )
+    parser.add_argument(
+        "--validate",
+        metavar="PATH",
+        help="Check one match log and print its frame count.",
+    )
     return parser
 
 
@@ -454,6 +467,14 @@ def main(argv):
         args = parser.parse_args(argv[1:])
     except SystemExit as exc:
         return int(exc.code or 0)
+    if args.validate is not None:
+        try:
+            frames = parse_log(args.validate)
+        except MatchLogError as error:
+            print(str(error), file=sys.stderr)
+            return 2
+        print("log OK: %d match frames" % len(frames))
+        return 0
     count = args.count
     # With --list the positional count selects nothing: the list is the whole
     # input. Rejecting 0 there blocked a valid run on an argument it ignores.

@@ -1,0 +1,154 @@
+"""The match log parser keeps its line numbers and names the bad field."""
+
+import contextlib
+import gzip
+import io
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+import pyla_harness  # noqa: E402
+import replay_logs  # noqa: E402
+from match_log import MatchLogError, parse_log, validate_frame  # noqa: E402
+
+FIXTURE = os.path.join(ROOT, "tests", "fixtures", "sample-match.jsonl")
+
+
+def write_log(folder, lines, name="match.jsonl"):
+    path = os.path.join(folder, name)
+    with open(path, "w", encoding="utf-8") as handle:
+        for line in lines:
+            handle.write(line + "\n")
+    return path
+
+
+class ParseTest(unittest.TestCase):
+    def test_the_complete_example_has_three_match_frames(self):
+        frames = parse_log(FIXTURE)
+        self.assertEqual(len(frames), 3)
+        self.assertEqual(frames[0]["map_position"], {"col": 10, "row": 8})
+        self.assertEqual(frames[1]["map_position"], [11, 8])
+        self.assertEqual(frames[2]["elements_view"]["ball"], [])
+        self.assertEqual(frames[0]["det"]["player"][0], [900, 500, 940, 540])
+
+    def test_a_real_gzip_log_reads_the_same_frames(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "match.jsonl.gz")
+            with open(FIXTURE, "rb") as source, gzip.open(path, "wb") as target:
+                shutil.copyfileobj(source, target)
+            self.assertEqual(len(parse_log(path)), 3)
+
+    def test_validate_frame_skips_a_lobby_line(self):
+        self.assertFalse(validate_frame({"state": "lobby", "det": {}}))
+        self.assertTrue(validate_frame({
+            "state": "match", "det": {"player": [[0, 0, 10, 10]]},
+            "walls": [], "elements_view": {"ball": []},
+        }))
+
+    def test_invalid_json_names_the_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_log(tmp, [json.dumps({"state": "lobby"}), "{oops"])
+            with self.assertRaises(MatchLogError) as caught:
+                parse_log(path)
+        self.assertIn("line 2", str(caught.exception))
+        self.assertIn("invalid JSON", str(caught.exception))
+
+    def test_a_walls_string_names_walls(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_log(tmp, [json.dumps({
+                "state": "match", "det": {"player": [[0, 0, 10, 10]]},
+                "walls": "wall",
+            })])
+            with self.assertRaises(MatchLogError) as caught:
+                parse_log(path)
+        self.assertIn("line 1", str(caught.exception))
+        self.assertIn("walls is not a list of boxes", str(caught.exception))
+
+    def test_a_bad_ball_point_names_the_index(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_log(tmp, [json.dumps({
+                "state": "match", "det": {"player": [[0, 0, 10, 10]]},
+                "elements_view": {"ball": [{"point": [1]}]},
+            })])
+            with self.assertRaises(MatchLogError) as caught:
+                parse_log(path)
+        self.assertIn("elements_view.ball[0].point", str(caught.exception))
+
+    def test_a_non_text_brawler_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_log(tmp, [json.dumps({
+                "state": "match", "det": {"player": [[0, 0, 10, 10]]},
+                "_brawler": ["bull"],
+            })])
+            with self.assertRaises(MatchLogError) as caught:
+                parse_log(path)
+        self.assertIn("_brawler is not text", str(caught.exception))
+
+    def test_a_bad_map_position_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_log(tmp, [json.dumps({
+                "state": "match", "det": {"player": [[0, 0, 10, 10]]},
+                "map_position": {"col": 3},
+            })])
+            with self.assertRaises(MatchLogError) as caught:
+                parse_log(path)
+        self.assertIn("map_position needs col and row", str(caught.exception))
+
+    def test_a_blank_line_names_its_number(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_log(tmp, ["", "{}"])
+            with self.assertRaises(MatchLogError) as caught:
+                parse_log(path)
+        self.assertIn("line 1: blank line", str(caught.exception))
+
+    def test_a_log_without_match_frames_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_log(tmp, [json.dumps({"state": "lobby", "det": {}})])
+            with self.assertRaises(MatchLogError) as caught:
+                parse_log(path)
+        self.assertIn("no match frames", str(caught.exception))
+
+    def test_a_missing_path_is_a_clear_error(self):
+        with self.assertRaises(MatchLogError) as caught:
+            parse_log("/missing/match.jsonl.gz")
+        self.assertIn("missing log", str(caught.exception))
+
+
+class ValidateCommandTest(unittest.TestCase):
+    def run_main(self, argv):
+        out = io.StringIO()
+        err = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = replay_logs.main(["replay_logs.py"] + argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_the_complete_example_passes(self):
+        code, out, err = self.run_main(["--validate", FIXTURE])
+        self.assertEqual(code, 0, err)
+        self.assertIn("log OK: 3 match frames", out)
+
+    def test_the_packaged_command_reaches_the_parser(self):
+        out = io.StringIO()
+        err = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = pyla_harness.main(["validate", FIXTURE])
+        self.assertEqual(code, 0, err.getvalue())
+        self.assertIn("log OK: 3 match frames", out.getvalue())
+
+    def test_an_invalid_log_exits_two_without_a_traceback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_log(tmp, [json.dumps({"state": "lobby"}), "{oops"])
+            code, _out, err = self.run_main(["--validate", path])
+        self.assertEqual(code, 2)
+        self.assertIn("line 2", err)
+        self.assertNotIn("Traceback", err)
+
+
+if __name__ == "__main__":
+    unittest.main()

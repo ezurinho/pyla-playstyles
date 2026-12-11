@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.18 - 2026-12-11
+
+- `--validate` reads a plain or gzip match log and names the line and field when a frame is malformed.
+- The complete example log in `tests/fixtures/sample-match.jsonl` is parsed by the test suite.
+
 ## 0.1.17 - 2026-12-11
 
 - A log passed twice in `--list` is measured once. The table no longer counts

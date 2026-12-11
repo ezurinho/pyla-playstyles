@@ -7,7 +7,7 @@ import check_env
 import fuzz_env
 import replay_logs
 
-VERSION = "0.1.17"
+VERSION = "0.1.18"
 
 
 def build_parser():
@@ -39,6 +39,8 @@ def build_parser():
     replay = commands.add_parser("replay", help="Replay local Pyla match logs.")
     replay.add_argument("count", nargs="?", type=int, default=6)
     replay.add_argument("--list", dest="paths", help="Comma-separated log paths.")
+    validate = commands.add_parser("validate", help="Check one match log.")
+    validate.add_argument("path", help="Plain or gzip JSONL match log.")
     return parser
 
 
@@ -51,6 +53,8 @@ def main(argv=None):
         return check_env.main(argv)
     if args.command == "fuzz":
         return fuzz_env.main([str(args.iterations), "--seed", str(args.seed)])
+    if args.command == "validate":
+        return replay_logs.main(["replay_logs.py", "--validate", args.path])
     replay_argv = ["replay_logs.py", str(args.count)]
     # An empty --list is still a list: pass it through so replay_logs.py
     # says what is wrong instead of falling back to the default folder.
