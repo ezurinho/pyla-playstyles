@@ -71,6 +71,17 @@ def session_trend(results):
     return {"metric": metric, "older": rates[0], "newer": rates[1], "delta": rates[1] - rates[0]}
 
 
+def session_trend_reason(results):
+    """Say why the trend is absent instead of hiding the section."""
+    if len(results) < 2:
+        return "needs at least two sessions"
+    free_totals = [int(item.get("chased_total", 0)) for item in results]
+    frames = sum(int(item.get("frames", 0)) for item in results)
+    if not all(total > 0 for total in free_totals) and frames <= 0:
+        return "needs free-ball or frame totals"
+    return "no comparable halves"
+
+
 def playstyle_csv(rows):
     """Build the compared playstyle table as portable CSV text."""
     lines = ["playstyle,frames,still_pct,exceptions,invalid,free_ball_pct"]
@@ -627,6 +638,8 @@ def main(argv):
             trend = session_trend(sessions)
             if trend is not None:
                 trends.append((label[:28], trend))
+            else:
+                print("%-28s no trend: %s" % (label[:28], session_trend_reason(sessions)))
         if trends:
             print("SESSION TREND (older half -> newer half)")
             for label, trend in trends:

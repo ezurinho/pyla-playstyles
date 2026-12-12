@@ -170,6 +170,23 @@ class PlaystyleSessionTrendTest(unittest.TestCase):
         ]))
 
 
+class PlaystyleTrendReasonTest(unittest.TestCase):
+    def test_a_single_session_says_why_there_is_no_trend(self):
+        self.assertEqual(
+            replay_logs.session_trend_reason([{"frames": 1}]),
+            "needs at least two sessions",
+        )
+
+    def test_a_missing_metric_says_what_is_needed(self):
+        self.assertEqual(
+            replay_logs.session_trend_reason([
+                {"chased": 0, "chased_total": 0, "frames": 0},
+                {"chased": 1, "chased_total": 2, "frames": 0},
+            ]),
+            "needs free-ball or frame totals",
+        )
+
+
 class PlaystyleCsvTest(unittest.TestCase):
     def test_the_csv_starts_with_the_header_and_has_no_rows_for_empty_input(self):
         text = replay_logs.playstyle_csv([])
