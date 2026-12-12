@@ -1,3 +1,7 @@
+## 0.1.31 - 2026-12-12
+
+- The playstyle comparison marks the best style on the same logs: the one with the highest worst-session score. Ties share the `best` mark. The CSV has the same field. Tests cover a clear winner, a tie, no score and an unscored style.
+
 ## 0.1.30 - 2026-12-12
 
 - The playstyle comparison adds a 0-100 score per session and a `min` column with the worst session for each style. The score subtracts exceptions and invalid moves. The CSV has the same `min_score` field. Tests cover the full score, penalties, no frames and the worst-session pick.

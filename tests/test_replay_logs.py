@@ -135,8 +135,9 @@ class PlaystyleSummaryTest(unittest.TestCase):
         self.assertIn("PLAYSTYLE MATCH SUMMARY", text)
         self.assertIn("move.pyla", text)
         self.assertIn("still.pyla", text)
-        self.assertRegex(text, r"move\.pyla.*100%")
+        self.assertRegex(text, r"move\.pyla.*100%.*yes")
         self.assertRegex(text, r"still\.pyla.*0%")
+        self.assertIn("best: highest worst-session score", text)
         self.assertIn("RESULT: PASS", text)
 
 
@@ -219,17 +220,31 @@ class PlaystyleScoreTest(unittest.TestCase):
         self.assertIsNone(replay_logs.minimum_score([{"frames": 0}]))
 
 
+class PlaystyleBestTest(unittest.TestCase):
+    def test_the_highest_worst_session_gets_the_mark(self):
+        self.assertEqual(replay_logs.best_playstyle_indexes([50.0, 75.0, 60.0]), [1])
+
+    def test_a_tie_shares_the_mark(self):
+        self.assertEqual(replay_logs.best_playstyle_indexes([75.0, 75.0, 20.0]), [0, 1])
+
+    def test_a_style_without_a_score_has_no_mark(self):
+        self.assertEqual(replay_logs.best_playstyle_indexes([None, None]), [])
+
+    def test_an_unscored_style_does_not_hide_a_scored_one(self):
+        self.assertEqual(replay_logs.best_playstyle_indexes([None, 40.0]), [1])
+
+
 class PlaystyleCsvTest(unittest.TestCase):
     def test_the_csv_starts_with_the_header_and_has_no_rows_for_empty_input(self):
         text = replay_logs.playstyle_csv([])
         self.assertEqual(
             text,
-            "playstyle,frames,still_pct,exceptions,invalid,free_ball_pct,min_score\n",
+            "playstyle,frames,still_pct,exceptions,invalid,free_ball_pct,min_score,best\n",
         )
 
     def test_a_name_with_a_comma_and_quotes_stays_one_cell(self):
-        text = replay_logs.playstyle_csv([('a,"b".pyla', 10, 20, 0, 0, "50%", 50.0)])
-        self.assertIn('"a,""b"".pyla",10,20,0,0,50%,50.0', text)
+        text = replay_logs.playstyle_csv([('a,"b".pyla', 10, 20, 0, 0, "50%", 50.0, "yes")])
+        self.assertIn('"a,""b"".pyla",10,20,0,0,50%,50.0,yes', text)
 
     def test_the_cli_writes_the_compared_summary_to_a_csv_file(self):
         sample = os.path.join(ROOT, "tests", "fixtures", "sample-match-complete.jsonl")
@@ -251,8 +266,9 @@ class PlaystyleCsvTest(unittest.TestCase):
             with open(out_csv, encoding="utf-8") as fh:
                 text = fh.read()
         self.assertEqual(code, 0, err.getvalue())
-        self.assertTrue(text.startswith("playstyle,frames,still_pct,exceptions,invalid,free_ball_pct,min_score\n"))
+        self.assertTrue(text.startswith("playstyle,frames,still_pct,exceptions,invalid,free_ball_pct,min_score,best\n"))
         self.assertIn("move.pyla,", text)
+        self.assertIn(",yes\n", text)
         self.assertIn("csv: " + out_csv, out.getvalue())
 
 

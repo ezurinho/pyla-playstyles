@@ -109,9 +109,22 @@ def minimum_score(results):
     return min(scores) if scores else None
 
 
+def best_playstyle_indexes(scores):
+    """Return every index with the highest score; ties share the mark.
+
+    A style with no scored session stays out. The mark ranks styles on the
+    same logs, so a good average cannot hide a bad session.
+    """
+    values = [(index, score) for index, score in enumerate(scores) if score is not None]
+    if not values:
+        return []
+    top = max(score for _index, score in values)
+    return [index for index, score in values if score == top]
+
+
 def playstyle_csv(rows):
     """Build the compared playstyle table as portable CSV text."""
-    lines = ["playstyle,frames,still_pct,exceptions,invalid,free_ball_pct,min_score"]
+    lines = ["playstyle,frames,still_pct,exceptions,invalid,free_ball_pct,min_score,best"]
     for row in rows:
         lines.append(",".join(_csv_cell(cell) for cell in row))
     return "\n".join(lines) + "\n"
@@ -634,9 +647,6 @@ def main(argv):
             except (OSError, UnicodeDecodeError, SyntaxError) as error:
                 print("cannot read %s: %s" % (style_path, error), file=sys.stderr)
                 return 2
-        print("PLAYSTYLE MATCH SUMMARY")
-        print("%-28s %7s %7s %6s %6s %9s %8s" % (
-            "playstyle", "frames", "still", "exc", "invalid", "free ball", "min"))
         failed = False
         rows = []
         trends = []
@@ -659,21 +669,31 @@ def main(argv):
                      if sums["chased_total"] else "-")
             still_pct = round(100.0 * sums["still"] / max(1, sums["frames"]))
             worst = minimum_score(sessions)
-            worst_text = "-" if worst is None else "%.0f%%" % worst
             rows.append((label[:28], sums["frames"], still_pct,
                          sums["exceptions"], sums["invalid"], chase,
                          "" if worst is None else worst))
-            print("%-28s %7d %6d%% %6d %6d %9s %8s" % (
-                label[:28], sums["frames"], still_pct,
-                sums["exceptions"], sums["invalid"], chase, worst_text))
             trend = session_trend(sessions)
-            if trend is not None:
-                trends.append((label[:28], trend))
-            else:
-                print("%-28s no trend: %s" % (label[:28], session_trend_reason(sessions)))
-        if trends:
+            trends.append((label[:28], trend, session_trend_reason(sessions)))
+        best = set(best_playstyle_indexes([row[6] if row[6] != "" else None for row in rows]))
+        rows = [row + ("yes" if index in best else "",)
+                for index, row in enumerate(rows)]
+        print("PLAYSTYLE MATCH SUMMARY")
+        print("%-28s %7s %7s %6s %6s %9s %8s %4s" % (
+            "playstyle", "frames", "still", "exc", "invalid", "free ball", "min", "best"))
+        for index, row in enumerate(rows):
+            print("%-28s %7d %6d%% %6d %6d %9s %8s %4s" % (
+                row[0], row[1], row[2], row[3], row[4], row[5],
+                "-" if row[6] == "" else "%.0f%%" % row[6],
+                "yes" if index in best else ""))
+        print("best: highest worst-session score on the same logs; ties share the mark")
+        for label, trend, reason in trends:
+            if trend is None:
+                print("%-28s no trend: %s" % (label, reason))
+        if any(trend is not None for _label, trend, _reason in trends):
             print("SESSION TREND (older half -> newer half)")
-            for label, trend in trends:
+            for label, trend, _reason in trends:
+                if trend is None:
+                    continue
                 print("%-28s %6.1f%% -> %6.1f%%  %+.1f  %s" % (
                     label, trend["older"], trend["newer"], trend["delta"], trend["metric"]))
         if args.playstyles_csv:
