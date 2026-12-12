@@ -1,4 +1,4 @@
-## 0.1.26 - 2026-12-11
+## 0.1.27 - 2026-12-11
 
 - Export the compared playstyle summary to CSV with `--playstyles-csv`. A test covers the header, quoting and empty input.
 

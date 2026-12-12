@@ -152,6 +152,16 @@ class PlaystyleSessionTrendTest(unittest.TestCase):
         self.assertAlmostEqual(trend["older"], 25.0)
         self.assertAlmostEqual(trend["newer"], 87.5)
         self.assertAlmostEqual(trend["delta"], 62.5)
+        self.assertEqual(trend["metric"], "free ball")
+
+    def test_still_frames_are_the_fallback_without_a_free_ball(self):
+        trend = replay_logs.session_trend([
+            {"frames": 10, "still": 5},
+            {"frames": 10, "still": 1},
+        ])
+        self.assertAlmostEqual(trend["older"], 50.0)
+        self.assertAlmostEqual(trend["newer"], 10.0)
+        self.assertEqual(trend["metric"], "still frames")
 
     def test_a_half_without_a_chase_has_no_trend(self):
         self.assertIsNone(replay_logs.session_trend([

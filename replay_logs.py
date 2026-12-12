@@ -57,14 +57,18 @@ def session_trend(results):
         return None
     middle = len(results) // 2
     halves = (results[:middle], results[middle:])
+    free_totals = [sum(int(item.get("chased_total", 0)) for item in half) for half in halves]
+    metric = "free ball" if all(total > 0 for total in free_totals) else "still frames"
     rates = []
-    for half in halves:
-        chased = sum(int(item.get("chased", 0)) for item in half)
-        total = sum(int(item.get("chased_total", 0)) for item in half)
-        if total <= 0:
-            return None
-        rates.append(100.0 * chased / total)
-    return {"older": rates[0], "newer": rates[1], "delta": rates[1] - rates[0]}
+    for index, half in enumerate(halves):
+        if metric == "free ball":
+            rates.append(100.0 * sum(int(item.get("chased", 0)) for item in half) / free_totals[index])
+        else:
+            frames = sum(int(item.get("frames", 0)) for item in half)
+            if frames <= 0:
+                return None
+            rates.append(100.0 * sum(int(item.get("still", 0)) for item in half) / frames)
+    return {"metric": metric, "older": rates[0], "newer": rates[1], "delta": rates[1] - rates[0]}
 
 
 def playstyle_csv(rows):
@@ -624,10 +628,10 @@ def main(argv):
             if trend is not None:
                 trends.append((label[:28], trend))
         if trends:
-            print("SESSION TREND (older half -> newer half, free ball)")
+            print("SESSION TREND (older half -> newer half)")
             for label, trend in trends:
-                print("%-28s %6.1f%% -> %6.1f%%  %+.1f" % (
-                    label, trend["older"], trend["newer"], trend["delta"]))
+                print("%-28s %6.1f%% -> %6.1f%%  %+.1f  %s" % (
+                    label, trend["older"], trend["newer"], trend["delta"], trend["metric"]))
         if args.playstyles_csv:
             try:
                 with open(args.playstyles_csv, "w", encoding="utf-8", newline="") as handle:
