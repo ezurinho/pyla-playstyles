@@ -43,6 +43,22 @@ def _default_log_dir():
     return os.path.join(os.path.expanduser("~"), "pyla", "match_logs")
 
 
+def _csv_cell(value):
+    """Quote one CSV cell without changing a plain label."""
+    text = str(value)
+    if any(char in text for char in '",\n\r'):
+        return '"' + text.replace('"', '""') + '"'
+    return text
+
+
+def playstyle_csv(rows):
+    """Build the compared playstyle table as portable CSV text."""
+    lines = ["playstyle,frames,still_pct,exceptions,invalid,free_ball_pct"]
+    for row in rows:
+        lines.append(",".join(_csv_cell(cell) for cell in row))
+    return "\n".join(lines) + "\n"
+
+
 LOG_DIR = _default_log_dir()
 TILE = 36.0
 
@@ -463,6 +479,11 @@ def build_parser():
         metavar="PATH[,PATH]",
         help="Compare playstyle files on the same logs and print one summary row per style.",
     )
+    parser.add_argument(
+        "--playstyles-csv",
+        metavar="PATH",
+        help="Write the playstyle comparison to a CSV file. Use it with --playstyles.",
+    )
     return parser
 
 
@@ -480,6 +501,9 @@ def main(argv):
             return 2
         print("log OK: %d match frames" % len(frames))
         return 0
+    if args.playstyles_csv and not args.playstyles:
+        print("error: --playstyles-csv needs --playstyles", file=sys.stderr)
+        return 2
     count = args.count
     # With --list the positional count selects nothing: the list is the whole
     # input. Rejecting 0 there blocked a valid run on an argument it ignores.
@@ -555,6 +579,7 @@ def main(argv):
         print("PLAYSTYLE MATCH SUMMARY")
         print("%-28s %7s %7s %6s %6s %9s" % ("playstyle", "frames", "still", "exc", "invalid", "free ball"))
         failed = False
+        rows = []
         for label, style_code in styles:
             sums = {"frames": 0, "still": 0, "exceptions": 0, "invalid": 0, "chased": 0, "chased_total": 0}
             for path in files:
@@ -570,10 +595,20 @@ def main(argv):
                     failed = True
             chase = ("%.0f%%" % (100.0 * sums["chased"] / sums["chased_total"])
                      if sums["chased_total"] else "-")
+            still_pct = round(100.0 * sums["still"] / max(1, sums["frames"]))
+            rows.append((label[:28], sums["frames"], still_pct,
+                         sums["exceptions"], sums["invalid"], chase))
             print("%-28s %7d %6d%% %6d %6d %9s" % (
-                label[:28], sums["frames"],
-                round(100.0 * sums["still"] / max(1, sums["frames"])),
+                label[:28], sums["frames"], still_pct,
                 sums["exceptions"], sums["invalid"], chase))
+        if args.playstyles_csv:
+            try:
+                with open(args.playstyles_csv, "w", encoding="utf-8", newline="") as handle:
+                    handle.write(playstyle_csv(rows))
+            except OSError as error:
+                print("cannot write %s: %s" % (args.playstyles_csv, error), file=sys.stderr)
+                return 2
+            print("csv: %s" % args.playstyles_csv)
         print("RESULT: %s" % ("FAIL" if failed else "PASS"))
         return 1 if failed else 0
 

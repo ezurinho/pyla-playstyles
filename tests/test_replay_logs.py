@@ -138,6 +138,43 @@ class PlaystyleSummaryTest(unittest.TestCase):
         self.assertIn("RESULT: PASS", text)
 
 
+class PlaystyleCsvTest(unittest.TestCase):
+    def test_the_csv_starts_with_the_header_and_has_no_rows_for_empty_input(self):
+        text = replay_logs.playstyle_csv([])
+        self.assertEqual(
+            text,
+            "playstyle,frames,still_pct,exceptions,invalid,free_ball_pct\n",
+        )
+
+    def test_a_name_with_a_comma_and_quotes_stays_one_cell(self):
+        text = replay_logs.playstyle_csv([('a,"b".pyla', 10, 20, 0, 0, "50%")])
+        self.assertIn('"a,""b"".pyla",10,20,0,0,50%', text)
+
+    def test_the_cli_writes_the_compared_summary_to_a_csv_file(self):
+        sample = os.path.join(ROOT, "tests", "fixtures", "sample-match-complete.jsonl")
+        with tempfile.TemporaryDirectory() as tmp:
+            log = os.path.join(tmp, "one.jsonl.gz")
+            with open(sample, encoding="utf-8") as src, gzip.open(log, "wt", encoding="utf-8") as dst:
+                dst.write(src.read())
+            move = os.path.join(tmp, "move.pyla")
+            with open(move, "w", encoding="utf-8") as fh:
+                fh.write('{"name": "move"}\nmovement = (1, 0)\n')
+            out_csv = os.path.join(tmp, "styles.csv")
+            out = io.StringIO()
+            err = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = replay_logs.main([
+                    "replay_logs.py", "--list", log,
+                    "--playstyles", move, "--playstyles-csv", out_csv,
+                ])
+            with open(out_csv, encoding="utf-8") as fh:
+                text = fh.read()
+        self.assertEqual(code, 0, err.getvalue())
+        self.assertTrue(text.startswith("playstyle,frames,still_pct,exceptions,invalid,free_ball_pct\n"))
+        self.assertIn("move.pyla,", text)
+        self.assertIn("csv: " + out_csv, out.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
 

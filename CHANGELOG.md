@@ -1,3 +1,7 @@
+## 0.1.25 - 2026-12-11
+
+- Export the compared playstyle summary to CSV with `--playstyles-csv`. A test covers the header, quoting and empty input.
+
 # Changelog
 
 ## 0.1.24 - 2026-12-11
