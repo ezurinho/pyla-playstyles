@@ -29,6 +29,18 @@ class RateTest(unittest.TestCase):
     def test_one_session_cannot_split_into_halves(self):
         self.assertIsNone(playstyle_chart.retention([90]))
 
+    def test_spread_uses_the_scored_sessions_only(self):
+        self.assertEqual(playstyle_chart.spread([80, 60, None, 90]), 30)
+        self.assertIsNone(playstyle_chart.spread([90]))
+
+    def test_the_chart_draws_the_spread_for_each_style(self):
+        html = playstyle_chart.render([
+            ("move.pyla", 80.0, True, [80, 60, 90, 70]),
+        ])
+        self.assertIn("Score spread by playstyle", html)
+        self.assertIn('data-spread="move.pyla"', html)
+        self.assertIn('style="width:30%"', html)
+
 
 class RetentionRenderTest(unittest.TestCase):
     def test_the_chart_draws_two_flat_bars_per_style(self):

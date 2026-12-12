@@ -67,6 +67,40 @@ def retention(scores):
     }
 
 
+def spread(scores):
+    """Distance between the best and worst scored session, 0-100."""
+    values = [float(score) for score in scores
+              if score is not None and score != ""]
+    if len(values) < 2:
+        return None
+    return round(max(values) - min(values), 1)
+
+
+def _spread_html(rows):
+    parts = []
+    for row in rows:
+        if len(row) < 4:
+            continue
+        value = spread(row[3])
+        if value is None:
+            continue
+        parts.append(
+            '<div class="ret-row" data-spread="%s">'
+            '<div class="name">%s</div>'
+            '<div class="ret-track"><span class="bar mid" style="width:%g%%"></span></div>'
+            '<div class="count">%g</div>'
+            "</div>" % (escape(str(row[0])), escape(str(row[0])), value, value)
+        )
+    if not parts:
+        return ""
+    return (
+        '<h2>Score spread by playstyle</h2>'
+        '<p>Best scored session minus worst scored session. '
+        'A wide bar means the style swings more.</p>'
+        '<div class="ret-list">%s</div>' % "\n".join(parts)
+    )
+
+
 def _row_html(name, score, best):
     bar = geometry(score)
     label = escape(str(name))
@@ -229,7 +263,8 @@ def render(rows, title="Worst session by playstyle"):
 </body>
 </html>
 """ % (escape(title), TRACK_PX, TRACK_PX, BAR_HEIGHT, BAR_HEIGHT,
-       escape(title), _summary_html(rows), body, _retention_html(rows))
+       escape(title), _summary_html(rows), body,
+       _retention_html(rows) + _spread_html(rows))
 
 
 def write(path, rows, title="Worst session by playstyle"):

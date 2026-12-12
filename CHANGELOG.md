@@ -1,3 +1,7 @@
+## 0.1.34 - 2026-12-12
+
+- feat: add a flat score-spread chart for each playstyle
+
 ## 0.1.33 - 2026-12-12
 
 - The playstyle chart adds a strong-session rate. It is the share of sessions at or above 70 in the older half against the newer half. A style with fewer than two scored sessions gets a gap. Tests cover the rate, the split, the gaps and the old three-column input.
