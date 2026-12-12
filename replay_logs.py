@@ -24,6 +24,7 @@ import os
 import sys
 
 import check_env
+import playstyle_chart
 from match_log import MatchLogError, parse_log, validate_frame
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -555,6 +556,11 @@ def build_parser():
         metavar="PATH",
         help="Write the playstyle comparison to a CSV file. Use it with --playstyles.",
     )
+    parser.add_argument(
+        "--playstyles-chart",
+        metavar="PATH",
+        help="Write the worst-session chart to an HTML file. Use it with --playstyles.",
+    )
     return parser
 
 
@@ -574,6 +580,9 @@ def main(argv):
         return 0
     if args.playstyles_csv and not args.playstyles:
         print("error: --playstyles-csv needs --playstyles", file=sys.stderr)
+        return 2
+    if args.playstyles_chart and not args.playstyles:
+        print("error: --playstyles-chart needs --playstyles", file=sys.stderr)
         return 2
     count = args.count
     # With --list the positional count selects nothing: the list is the whole
@@ -704,6 +713,15 @@ def main(argv):
                 print("cannot write %s: %s" % (args.playstyles_csv, error), file=sys.stderr)
                 return 2
             print("csv: %s" % args.playstyles_csv)
+        if args.playstyles_chart:
+            chart_rows = [(row[0], row[6] if row[6] != "" else None, row[7] == "yes")
+                          for row in rows]
+            try:
+                playstyle_chart.write(args.playstyles_chart, chart_rows)
+            except OSError as error:
+                print("cannot write %s: %s" % (args.playstyles_chart, error), file=sys.stderr)
+                return 2
+            print("chart: %s" % args.playstyles_chart)
         print("RESULT: %s" % ("FAIL" if failed else "PASS"))
         return 1 if failed else 0
 

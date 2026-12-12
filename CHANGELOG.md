@@ -1,3 +1,7 @@
+## 0.1.32 - 2026-12-12
+
+- The playstyle comparison writes a flat worst-session chart with `--playstyles-chart`. Each bar is the lowest session score for one style on the same logs; an unscored style gets a gap, not a zero bar. Tests cover the widths, the best mark, the empty state and the CLI file.
+
 ## 0.1.31 - 2026-12-12
 
 - The playstyle comparison marks the best style on the same logs: the one with the highest worst-session score. Ties share the `best` mark. The CSV has the same field. Tests cover a clear winner, a tie, no score and an unscored style.

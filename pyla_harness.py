@@ -7,7 +7,7 @@ import check_env
 import fuzz_env
 import replay_logs
 
-VERSION = "0.1.31"
+VERSION = "0.1.32"
 
 
 def build_parser():
@@ -41,6 +41,7 @@ def build_parser():
     replay.add_argument("--list", dest="paths", help="Comma-separated log paths.")
     replay.add_argument("--playstyles", dest="playstyles", help="Compare these playstyle files on the same logs.")
     replay.add_argument("--playstyles-csv", dest="playstyles_csv", help="Write the playstyle comparison to this CSV file.")
+    replay.add_argument("--playstyles-chart", dest="playstyles_chart", help="Write the worst-session chart to this HTML file.")
     validate = commands.add_parser("validate", help="Check one match log.")
     validate.add_argument("path", help="Plain or gzip JSONL match log.")
     return parser
@@ -66,6 +67,8 @@ def main(argv=None):
         replay_argv += ["--playstyles", args.playstyles]
     if args.playstyles_csv is not None:
         replay_argv += ["--playstyles-csv", args.playstyles_csv]
+    if args.playstyles_chart is not None:
+        replay_argv += ["--playstyles-chart", args.playstyles_chart]
     return replay_logs.main(replay_argv)
 
 
