@@ -1,3 +1,7 @@
+## 0.1.30 - 2026-12-12
+
+- The playstyle comparison adds a 0-100 score per session and a `min` column with the worst session for each style. The score subtracts exceptions and invalid moves. The CSV has the same `min_score` field. Tests cover the full score, penalties, no frames and the worst-session pick.
+
 ## 0.1.29 - 2026-12-12
 
 - The movement chart starts with a flat summary: scenarios, frames, moved, allowed holds, refused holds and missing rows. It also names the scenario with the most refused holds. Tests cover the totals and the missing-row case.

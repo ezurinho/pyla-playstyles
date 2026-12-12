@@ -82,9 +82,36 @@ def session_trend_reason(results):
     return "no comparable halves"
 
 
+def playstyle_score(result):
+    """Score one session from 0 to 100.
+
+    The base is the free-ball chase rate. A session without a free ball uses
+the moving-frame share. Exceptions and invalid moves subtract their share of
+the frames, so a style cannot hide a crash behind a good average.
+    """
+    frames = int(result.get("frames", 0) or 0)
+    if frames <= 0:
+        return None
+    chased_total = int(result.get("chased_total", 0) or 0)
+    if chased_total > 0:
+        base = 100.0 * int(result.get("chased", 0) or 0) / chased_total
+    else:
+        base = 100.0 - 100.0 * int(result.get("still", 0) or 0) / frames
+    bad = int(result.get("exceptions", 0) or 0) + int(result.get("invalid", 0) or 0)
+    penalty = 100.0 * bad / frames
+    return round(max(0.0, min(100.0, base - penalty)), 1)
+
+
+def minimum_score(results):
+    """Return the worst session score, or None when no session can be scored."""
+    scores = [playstyle_score(item) for item in results]
+    scores = [score for score in scores if score is not None]
+    return min(scores) if scores else None
+
+
 def playstyle_csv(rows):
     """Build the compared playstyle table as portable CSV text."""
-    lines = ["playstyle,frames,still_pct,exceptions,invalid,free_ball_pct"]
+    lines = ["playstyle,frames,still_pct,exceptions,invalid,free_ball_pct,min_score"]
     for row in rows:
         lines.append(",".join(_csv_cell(cell) for cell in row))
     return "\n".join(lines) + "\n"
@@ -608,7 +635,8 @@ def main(argv):
                 print("cannot read %s: %s" % (style_path, error), file=sys.stderr)
                 return 2
         print("PLAYSTYLE MATCH SUMMARY")
-        print("%-28s %7s %7s %6s %6s %9s" % ("playstyle", "frames", "still", "exc", "invalid", "free ball"))
+        print("%-28s %7s %7s %6s %6s %9s %8s" % (
+            "playstyle", "frames", "still", "exc", "invalid", "free ball", "min"))
         failed = False
         rows = []
         trends = []
@@ -630,11 +658,14 @@ def main(argv):
             chase = ("%.0f%%" % (100.0 * sums["chased"] / sums["chased_total"])
                      if sums["chased_total"] else "-")
             still_pct = round(100.0 * sums["still"] / max(1, sums["frames"]))
+            worst = minimum_score(sessions)
+            worst_text = "-" if worst is None else "%.0f%%" % worst
             rows.append((label[:28], sums["frames"], still_pct,
-                         sums["exceptions"], sums["invalid"], chase))
-            print("%-28s %7d %6d%% %6d %6d %9s" % (
+                         sums["exceptions"], sums["invalid"], chase,
+                         "" if worst is None else worst))
+            print("%-28s %7d %6d%% %6d %6d %9s %8s" % (
                 label[:28], sums["frames"], still_pct,
-                sums["exceptions"], sums["invalid"], chase))
+                sums["exceptions"], sums["invalid"], chase, worst_text))
             trend = session_trend(sessions)
             if trend is not None:
                 trends.append((label[:28], trend))

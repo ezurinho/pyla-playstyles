@@ -135,6 +135,8 @@ class PlaystyleSummaryTest(unittest.TestCase):
         self.assertIn("PLAYSTYLE MATCH SUMMARY", text)
         self.assertIn("move.pyla", text)
         self.assertIn("still.pyla", text)
+        self.assertRegex(text, r"move\.pyla.*100%")
+        self.assertRegex(text, r"still\.pyla.*0%")
         self.assertIn("RESULT: PASS", text)
 
 
@@ -187,17 +189,47 @@ class PlaystyleTrendReasonTest(unittest.TestCase):
         )
 
 
+class PlaystyleScoreTest(unittest.TestCase):
+    def test_a_full_chase_scores_one_hundred(self):
+        score = replay_logs.playstyle_score({
+            "frames": 10, "chased": 4, "chased_total": 4,
+            "exceptions": 0, "invalid": 0,
+        })
+        self.assertEqual(score, 100.0)
+
+    def test_errors_and_invalid_moves_reduce_the_score(self):
+        score = replay_logs.playstyle_score({
+            "frames": 10, "still": 2, "chased": 2, "chased_total": 4,
+            "exceptions": 1, "invalid": 1,
+        })
+        self.assertEqual(score, 30.0)
+
+    def test_a_session_without_frames_has_no_score(self):
+        self.assertIsNone(replay_logs.playstyle_score({"frames": 0}))
+
+    def test_the_minimum_is_the_worst_session(self):
+        results = [
+            {"frames": 4, "chased": 4, "chased_total": 4},
+            {"frames": 4, "chased": 1, "chased_total": 4},
+            {"frames": 4, "chased": 3, "chased_total": 4},
+        ]
+        self.assertEqual(replay_logs.minimum_score(results), 25.0)
+
+    def test_no_measurable_session_has_no_minimum(self):
+        self.assertIsNone(replay_logs.minimum_score([{"frames": 0}]))
+
+
 class PlaystyleCsvTest(unittest.TestCase):
     def test_the_csv_starts_with_the_header_and_has_no_rows_for_empty_input(self):
         text = replay_logs.playstyle_csv([])
         self.assertEqual(
             text,
-            "playstyle,frames,still_pct,exceptions,invalid,free_ball_pct\n",
+            "playstyle,frames,still_pct,exceptions,invalid,free_ball_pct,min_score\n",
         )
 
     def test_a_name_with_a_comma_and_quotes_stays_one_cell(self):
-        text = replay_logs.playstyle_csv([('a,"b".pyla', 10, 20, 0, 0, "50%")])
-        self.assertIn('"a,""b"".pyla",10,20,0,0,50%', text)
+        text = replay_logs.playstyle_csv([('a,"b".pyla', 10, 20, 0, 0, "50%", 50.0)])
+        self.assertIn('"a,""b"".pyla",10,20,0,0,50%,50.0', text)
 
     def test_the_cli_writes_the_compared_summary_to_a_csv_file(self):
         sample = os.path.join(ROOT, "tests", "fixtures", "sample-match-complete.jsonl")
@@ -219,7 +251,7 @@ class PlaystyleCsvTest(unittest.TestCase):
             with open(out_csv, encoding="utf-8") as fh:
                 text = fh.read()
         self.assertEqual(code, 0, err.getvalue())
-        self.assertTrue(text.startswith("playstyle,frames,still_pct,exceptions,invalid,free_ball_pct\n"))
+        self.assertTrue(text.startswith("playstyle,frames,still_pct,exceptions,invalid,free_ball_pct,min_score\n"))
         self.assertIn("move.pyla,", text)
         self.assertIn("csv: " + out_csv, out.getvalue())
 
