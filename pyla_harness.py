@@ -7,7 +7,7 @@ import check_env
 import fuzz_env
 import replay_logs
 
-VERSION = "0.1.32"
+VERSION = "0.1.33"
 
 
 def build_parser():

@@ -8,6 +8,7 @@ from html import escape
 
 TRACK_PX = 600
 BAR_HEIGHT = 20
+STRONG_MIN = 70
 
 
 def geometry(score, track=TRACK_PX):
@@ -32,10 +33,38 @@ def _tone(score):
 
 def summary(rows):
     """Count the scored styles and find the lowest worst-session score."""
-    scored = [(str(name), float(score)) for name, score, _best in rows
-              if score is not None and score != ""]
+    scored = [(str(row[0]), float(row[1])) for row in rows
+              if row[1] is not None and row[1] != ""]
     lowest = min(scored, key=lambda item: item[1]) if scored else None
     return {"styles": len(rows), "scored": len(scored), "lowest": lowest}
+
+
+def strong_rate(scores, minimum=STRONG_MIN):
+    """Share of scored sessions at or above the strong threshold, 0-100."""
+    values = [float(score) for score in scores
+              if score is not None and score != ""]
+    if not values:
+        return None
+    strong = sum(1 for score in values if score >= minimum)
+    return round(100.0 * strong / len(values), 1)
+
+
+def retention(scores):
+    """Compare the strong-session rate in the older and newer halves."""
+    values = [float(score) for score in scores
+              if score is not None and score != ""]
+    if len(values) < 2:
+        return None
+    middle = len(values) // 2
+    older = strong_rate(values[:middle])
+    newer = strong_rate(values[middle:])
+    return {
+        "older": older,
+        "newer": newer,
+        "delta": newer - older,
+        "sessions": len(values),
+        "threshold": STRONG_MIN,
+    }
 
 
 def _row_html(name, score, best):
@@ -60,6 +89,49 @@ def _row_html(name, score, best):
          int(round(bar["score"])))
 
 
+def _retention_html(rows):
+    if not any(len(row) > 3 and row[3] for row in rows):
+        return ""
+    lines = []
+    for row in rows:
+        name = row[0]
+        scores = row[3] if len(row) > 3 else []
+        data = retention(scores)
+        label = escape(str(name))
+        if data is None:
+            lines.append(
+                '<div class="ret-row" data-style="%s">'
+                '<div class="name">%s</div>'
+                '<div class="ret-gap">needs two scored sessions</div>'
+                "</div>" % (label, label)
+            )
+            continue
+        cells = []
+        for key in ("older", "newer"):
+            rate = data[key]
+            tone = _tone(rate)
+            cells.append(
+                '<div class="ret-cell"><span class="ret-label">%s</span>'
+                '<div class="ret-track"><span class="bar %s" style="width:%g%%"></span></div>'
+                '<b>%d%%</b></div>'
+                % (key, tone, rate, int(round(rate)))
+            )
+        lines.append(
+            '<div class="ret-row" data-style="%s">'
+            '<div class="name">%s</div>'
+            '<div class="ret-pairs">%s</div>'
+            "</div>" % (label, label, "".join(cells))
+        )
+    if not lines:
+        return ""
+    return (
+        '<h2>Strong-session rate</h2>'
+        '<p>Share of sessions at or above %d, older half against newer half. '
+        "A flat bar means the style kept the same share of strong sessions.</p>"
+        '<div class="ret-list">%s</div>' % (STRONG_MIN, "\n".join(lines))
+    )
+
+
 def _summary_html(rows):
     data = summary(rows)
     lowest = "none" if data["lowest"] is None else "%s (%d%%)" % (
@@ -75,9 +147,9 @@ def _summary_html(rows):
 
 def render(rows, title="Worst session by playstyle"):
     """One HTML page from (name, score, best) rows."""
-    scored = any(score is not None and score != "" for _name, score, _best in rows)
+    scored = any(row[1] is not None and row[1] != "" for row in rows)
     if scored:
-        body = "\n".join(_row_html(*row) for row in rows)
+        body = "\n".join(_row_html(row[0], row[1], row[2]) for row in rows)
     else:
         body = ('<p class="empty">No scored session in these logs. '
                 "The chart needs at least one session with frames.</p>")
@@ -126,6 +198,24 @@ def render(rows, title="Worst session by playstyle"):
   .count { color: #333333; white-space: nowrap;
            font-variant-numeric: tabular-nums; }
   .empty { padding: 14px; border: 1px dashed #777777; }
+  h2 { font-size: 15px; font-weight: 600; margin: 24px 0 4px; }
+  .ret-list { border-top: 1px solid #d8d8d8; }
+  .ret-row { display: grid; grid-template-columns: 190px 1fr; gap: 12px;
+             align-items: center; padding: 7px 0; border-bottom: 1px solid #eeeeee; }
+  .ret-pairs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .ret-cell { display: grid; grid-template-columns: 42px 1fr 42px; gap: 8px;
+              align-items: center; min-height: 22px; }
+  .ret-label { color: #555555; font-size: 10px; text-transform: uppercase;
+               letter-spacing: .06em; }
+  .ret-track { height: 14px; background: #e8e8e8; display: flex; }
+  .ret-cell b { color: #333333; font-variant-numeric: tabular-nums; }
+  .ret-gap { color: #555555; font-size: 12px; border: 1px dashed #777777;
+             padding: 4px 8px; }
+  @media (max-width: 700px) {
+    .ret-row { grid-template-columns: 104px 1fr; gap: 8px; }
+    .ret-pairs { grid-template-columns: 1fr; gap: 4px; }
+    .ret-cell { grid-template-columns: 36px 1fr 36px; gap: 5px; }
+  }
 </style>
 </head>
 <body>
@@ -134,11 +224,12 @@ def render(rows, title="Worst session by playstyle"):
 100 on the same logs. A dashed gap means no session could be scored.</p>
 %s
 %s
+%s
 <p>made by ezur</p>
 </body>
 </html>
 """ % (escape(title), TRACK_PX, TRACK_PX, BAR_HEIGHT, BAR_HEIGHT,
-       escape(title), _summary_html(rows), body)
+       escape(title), _summary_html(rows), body, _retention_html(rows))
 
 
 def write(path, rows, title="Worst session by playstyle"):

@@ -659,6 +659,7 @@ def main(argv):
         failed = False
         rows = []
         trends = []
+        scores_by_style = []
         for label, style_code in styles:
             sums = {"frames": 0, "still": 0, "exceptions": 0, "invalid": 0, "chased": 0, "chased_total": 0}
             sessions = []
@@ -683,6 +684,7 @@ def main(argv):
                          "" if worst is None else worst))
             trend = session_trend(sessions)
             trends.append((label[:28], trend, session_trend_reason(sessions)))
+            scores_by_style.append([playstyle_score(item) for item in sessions])
         best = set(best_playstyle_indexes([row[6] if row[6] != "" else None for row in rows]))
         rows = [row + ("yes" if index in best else "",)
                 for index, row in enumerate(rows)]
@@ -714,8 +716,9 @@ def main(argv):
                 return 2
             print("csv: %s" % args.playstyles_csv)
         if args.playstyles_chart:
-            chart_rows = [(row[0], row[6] if row[6] != "" else None, row[7] == "yes")
-                          for row in rows]
+            chart_rows = [(row[0], row[6] if row[6] != "" else None, row[7] == "yes",
+                           scores_by_style[index])
+                          for index, row in enumerate(rows)]
             try:
                 playstyle_chart.write(args.playstyles_chart, chart_rows)
             except OSError as error:
