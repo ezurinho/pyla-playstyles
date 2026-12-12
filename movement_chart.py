@@ -119,9 +119,58 @@ def _row_html(name, frames, still=None, allowed=None):
     ) % (escape(str(name)), segments, escape(label))
 
 
+def summary(rows):
+    """Totals and the worst refused hold for the chart header.
+
+    A missing row is not a zero: it counts as missing and stays out of the
+    frame totals. The worst row is the one with the most refused frames, so a
+    long stall is named even when another row is shorter.
+    """
+    totals = {"scenarios": 0, "frames": 0, "moved": 0, "allowed": 0,
+              "refused": 0, "missing": 0, "worst": None}
+    worst_name = None
+    worst_refused = 0
+    for name, frames, still, allowed in rows:
+        totals["scenarios"] += 1
+        if frames is None:
+            totals["missing"] += 1
+            continue
+        frames = int(frames)
+        still = max(0, min(int(still or 0), frames))
+        allowed = max(0, min(int(allowed or 0), still))
+        refused = still - allowed
+        totals["frames"] += frames
+        totals["moved"] += frames - still
+        totals["allowed"] += allowed
+        totals["refused"] += refused
+        if refused > worst_refused:
+            worst_name = str(name)
+            worst_refused = refused
+    totals["worst"] = (worst_name, worst_refused) if worst_name else None
+    return totals
+
+
+def _summary_html(rows):
+    data = summary(rows)
+    worst = "none" if data["worst"] is None else "%s (%d)" % data["worst"]
+    return (
+        '<div class="summary">'
+        '<div class="stat"><span>scenarios</span><b>%d</b></div>'
+        '<div class="stat"><span>frames</span><b>%d</b></div>'
+        '<div class="stat"><span>moved</span><b>%d</b></div>'
+        '<div class="stat"><span>held, allowed</span><b>%d</b></div>'
+        '<div class="stat"><span>held, refused</span><b>%d</b></div>'
+        '<div class="stat"><span>missing rows</span><b>%d</b></div>'
+        '<div class="stat wide"><span>worst refused hold</span><b>%s</b></div>'
+        '</div>'
+    ) % (data["scenarios"], data["frames"], data["moved"], data["allowed"],
+         data["refused"], data["missing"], escape(worst))
+
+
 def render(rows, title="Movement by scenario"):
     """One HTML page from (name, frames, still, allowed) rows."""
     body = "\n".join(_row_html(*row) for row in rows)
+    stats = _summary_html(rows)
     return """<!doctype html>
 <html lang="en">
 <head>
@@ -132,7 +181,15 @@ def render(rows, title="Movement by scenario"):
          font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
   h1 { font-size: 18px; font-weight: 600; margin: 0 0 4px; }
   p { margin: 0 0 18px; color: #444444; }
-  .legend { margin: 0 0 20px; }
+  .legend { margin: 0 0 16px; }
+  .summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
+  .stat { min-width: 116px; padding: 8px 10px; border: 1px solid #d8d8d8;
+          background: #fafafa; }
+  .stat span { display: block; color: #555555; font-size: 10px;
+               letter-spacing: .06em; text-transform: uppercase; }
+  .stat b { display: block; margin-top: 4px; font-size: 18px;
+            font-variant-numeric: tabular-nums; }
+  .stat.wide { min-width: 210px; }
   .key { display: inline-block; width: 12px; height: 12px; margin: 0 6px 0 16px;
          vertical-align: -1px; }
   .gapkey { background: #ffffff; border: 1px dashed #777777;
@@ -160,6 +217,7 @@ def render(rows, title="Movement by scenario"):
 <p>Every scenario, one flat bar. The bar is the frame count. Green moved,
 grey held on purpose, red held when it should have moved. A dashed gap
 means the MOVEMENT row is missing, not that the count is zero.</p>
+        %s
 <div class="legend">
   <span class="key" style="background:%s"></span>moved
   <span class="key" style="background:%s"></span>held, allowed
@@ -174,6 +232,7 @@ means the MOVEMENT row is missing, not that the count is zero.</p>
         TRACK_PX, BAR_HEIGHT, BAR_HEIGHT,
         COLORS["moved"], COLORS["allowed"], COLORS["refused"],
         escape(title),
+        stats,
         COLORS["moved"], COLORS["allowed"], COLORS["refused"], body)
 
 

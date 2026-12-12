@@ -1,3 +1,7 @@
+## 0.1.29 - 2026-12-12
+
+- The movement chart starts with a flat summary: scenarios, frames, moved, allowed holds, refused holds and missing rows. It also names the scenario with the most refused holds. Tests cover the totals and the missing-row case.
+
 ## 0.1.28 - 2026-12-11
 
 - Export the compared playstyle summary to CSV with `--playstyles-csv`. A test covers the header, quoting and empty input.

@@ -63,6 +63,37 @@ class ChartGeometry(unittest.TestCase):
         for style in ("linear-gradient", "box-shadow", "border-radius"):
             self.assertNotIn(style, html)
 
+    def test_the_summary_counts_frames_and_names_the_worst_stall(self):
+        rows = [("idle", 8, 8, 2), ("gap", None, None, None),
+                ("run", 4, 0, 0)]
+        data = movement_chart.summary(rows)
+        self.assertEqual(data["scenarios"], 3)
+        self.assertEqual(data["missing"], 1)
+        self.assertEqual(data["frames"], 12)
+        self.assertEqual(data["moved"], 4)
+        self.assertEqual(data["allowed"], 2)
+        self.assertEqual(data["refused"], 6)
+        self.assertEqual(data["worst"], ("idle", 6))
+
+        html = movement_chart.render(rows)
+        self.assertIn("worst refused hold", html)
+        self.assertIn("idle (6)", html)
+        self.assertIn("missing rows", html)
+        self.assertLess(html.index('class="summary"'), html.index('class="legend"'))
+        self.assertNotIn(">#1f6f43<", html)
+        self.assertNotIn('"&gt;held', html)
+
+    def test_a_missing_row_does_not_add_zero_frames(self):
+        data = movement_chart.summary([("gap", None, None, None)])
+        self.assertEqual(data["frames"], 0)
+        self.assertEqual(data["missing"], 1)
+        self.assertIsNone(data["worst"])
+
+    def test_an_allowed_hold_is_not_a_stall(self):
+        data = movement_chart.summary([("wait", 6, 6, 6)])
+        self.assertEqual(data["refused"], 0)
+        self.assertIsNone(data["worst"])
+
     def test_a_chart_path_that_cannot_be_written_names_the_path(self):
         with tempfile.TemporaryDirectory() as tmp:
             out, err = io.StringIO(), io.StringIO()
