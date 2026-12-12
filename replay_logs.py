@@ -51,6 +51,22 @@ def _csv_cell(value):
     return text
 
 
+def session_trend(results):
+    """Compare the older and newer half of the replayed sessions."""
+    if len(results) < 2:
+        return None
+    middle = len(results) // 2
+    halves = (results[:middle], results[middle:])
+    rates = []
+    for half in halves:
+        chased = sum(int(item.get("chased", 0)) for item in half)
+        total = sum(int(item.get("chased_total", 0)) for item in half)
+        if total <= 0:
+            return None
+        rates.append(100.0 * chased / total)
+    return {"older": rates[0], "newer": rates[1], "delta": rates[1] - rates[0]}
+
+
 def playstyle_csv(rows):
     """Build the compared playstyle table as portable CSV text."""
     lines = ["playstyle,frames,still_pct,exceptions,invalid,free_ball_pct"]
@@ -580,8 +596,10 @@ def main(argv):
         print("%-28s %7s %7s %6s %6s %9s" % ("playstyle", "frames", "still", "exc", "invalid", "free ball"))
         failed = False
         rows = []
+        trends = []
         for label, style_code in styles:
             sums = {"frames": 0, "still": 0, "exceptions": 0, "invalid": 0, "chased": 0, "chased_total": 0}
+            sessions = []
             for path in files:
                 try:
                     result = replay(path, style_code, info_by_brawler)
@@ -591,6 +609,7 @@ def main(argv):
                     continue
                 for key in sums:
                     sums[key] += result[key]
+                sessions.append(result)
                 if result["frames"] == 0:
                     failed = True
             chase = ("%.0f%%" % (100.0 * sums["chased"] / sums["chased_total"])
@@ -601,6 +620,14 @@ def main(argv):
             print("%-28s %7d %6d%% %6d %6d %9s" % (
                 label[:28], sums["frames"], still_pct,
                 sums["exceptions"], sums["invalid"], chase))
+            trend = session_trend(sessions)
+            if trend is not None:
+                trends.append((label[:28], trend))
+        if trends:
+            print("SESSION TREND (older half -> newer half, free ball)")
+            for label, trend in trends:
+                print("%-28s %6.1f%% -> %6.1f%%  %+.1f" % (
+                    label, trend["older"], trend["newer"], trend["delta"]))
         if args.playstyles_csv:
             try:
                 with open(args.playstyles_csv, "w", encoding="utf-8", newline="") as handle:

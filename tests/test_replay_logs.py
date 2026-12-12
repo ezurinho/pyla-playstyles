@@ -138,6 +138,28 @@ class PlaystyleSummaryTest(unittest.TestCase):
         self.assertIn("RESULT: PASS", text)
 
 
+class PlaystyleSessionTrendTest(unittest.TestCase):
+    def test_one_session_has_no_trend(self):
+        self.assertIsNone(replay_logs.session_trend([{"chased": 1, "chased_total": 2}]))
+
+    def test_the_newer_half_is_compared_with_the_older_half(self):
+        trend = replay_logs.session_trend([
+            {"chased": 1, "chased_total": 4},
+            {"chased": 1, "chased_total": 4},
+            {"chased": 3, "chased_total": 4},
+            {"chased": 4, "chased_total": 4},
+        ])
+        self.assertAlmostEqual(trend["older"], 25.0)
+        self.assertAlmostEqual(trend["newer"], 87.5)
+        self.assertAlmostEqual(trend["delta"], 62.5)
+
+    def test_a_half_without_a_chase_has_no_trend(self):
+        self.assertIsNone(replay_logs.session_trend([
+            {"chased": 0, "chased_total": 0},
+            {"chased": 1, "chased_total": 2},
+        ]))
+
+
 class PlaystyleCsvTest(unittest.TestCase):
     def test_the_csv_starts_with_the_header_and_has_no_rows_for_empty_input(self):
         text = replay_logs.playstyle_csv([])
